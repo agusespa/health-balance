@@ -119,6 +119,7 @@
 		appearance: none;
 		border: none;
 		flex: none;
+		padding: 0;
 		display: grid;
 		place-items: center;
 		width: 36px;
