@@ -27,7 +27,7 @@ test('explains the score in plain words', async ({ page }) => {
 	if (await heading.count()) await expect(heading).toHaveText(/^Heading toward \d+\.$/);
 	await expect(meaning.getByTestId('meaning-improve')).toHaveText(/Biggest drag|Biggest room to grow|Every metric/);
 	await meaning.getByRole('button', { name: 'How the score works' }).click();
-	await expect(meaning.getByRole('tooltip')).toContainText('started in January 2024');
+	await expect(page.getByRole('dialog', { name: 'How the score works' })).toContainText('started in January 2024');
 });
 
 test('opens score history and a week from the profile', async ({ page }) => {
@@ -86,14 +86,25 @@ test('a client-side route loads directly', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: 'Biological Reserve Score' })).toBeVisible();
 });
 
-test('card info icon shows a tooltip in place', async ({ page }) => {
+test('card info icon opens an explanation in a modal', async ({ page }) => {
 	await page.goto('/');
 	const card = page.getByTestId('card-markers');
+	const dialog = page.getByRole('dialog', { name: 'How markers are scored' });
+
 	await card.getByRole('button', { name: 'How markers are scored' }).click();
-	await expect(card.getByRole('tooltip')).toContainText('last one is reused');
+	await expect(dialog).toContainText('last one is reused');
 	await expect(page).toHaveURL(/\/$/);
 	await page.keyboard.press('Escape');
-	await expect(card.getByRole('tooltip')).toBeHidden();
+	await expect(dialog).toBeHidden();
+
+	await card.getByRole('button', { name: 'How markers are scored' }).click();
+	await dialog.getByRole('button', { name: 'Close' }).click();
+	await expect(dialog).toBeHidden();
+
+	// A click outside the dialog closes it too.
+	await card.getByRole('button', { name: 'How markers are scored' }).click();
+	await page.mouse.click(5, 5);
+	await expect(dialog).toBeHidden();
 });
 
 test('shows nutrition for the last 7 days, unscored', async ({ page }) => {
