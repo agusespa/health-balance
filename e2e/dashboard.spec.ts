@@ -6,8 +6,10 @@ test('shows the score with markers and behaviours', async ({ page }) => {
 	await expect(page.getByTestId('score-value')).toHaveText(/^\d{3,4}$/);
 	// The dashboard scores the last finished Monday–Sunday week, and says so.
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('Last week');
-	// The week in progress shows how many of its days have synced.
-	await expect(page.getByTestId('this-week-synced')).toHaveText(/^[1-7]\/7$/);
+	// The week in progress shows a chip per day and how many have synced
+	// (0 on a Monday: the seed ends yesterday).
+	await expect(page.getByTestId('this-week').locator('li')).toHaveCount(7);
+	await expect(page.getByTestId('this-week-synced')).toHaveText(/^[0-7]\/7$/);
 	// The seed has data up to today.
 	await expect(page.getByTestId('stale-badge')).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Profile', exact: true })).toBeVisible();
@@ -68,7 +70,7 @@ test('trends shows the score and what drove it', async ({ page }) => {
 	await expect(drivers.getByTestId('trend-net')).toContainText(/aging −[\d.]+ levels off near \d{3,4}/);
 
 	await page.getByRole('tab', { name: 'All' }).click();
-	await expect(page.getByTestId('trend-summary')).toContainText('since Jan 5, 2024');
+	await expect(page.getByTestId('trend-summary')).toContainText('since Jan 7, 2024');
 });
 
 test('profile switches to help and opens settings', async ({ page }) => {
