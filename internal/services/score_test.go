@@ -15,8 +15,8 @@ import (
 
 var scoreProfile = models.UserProfile{BirthDate: "1990-06-15", Sex: "male", HeightCm: 180}
 
-// Weeks end on Fridays: 2026-01-09, 01-16, 01-23, …
-const firstFriday = "2026-01-09"
+// Weeks end on Sundays: 2026-01-11, 01-18, 01-25, …
+const firstSunday = "2026-01-11"
 
 func scoreDB(t *testing.T, values []models.DailyMetric) *database.DB {
 	t.Helper()
@@ -41,8 +41,8 @@ func daily(metric, last string, n int, value float64) []models.DailyMetric {
 	return out
 }
 
-func friday(i int) string {
-	f, _ := time.Parse(dateLayout, firstFriday)
+func sunday(i int) string {
+	f, _ := time.Parse(dateLayout, firstSunday)
 	return f.AddDate(0, 0, 7*i).Format(dateLayout)
 }
 
@@ -59,7 +59,7 @@ func metricOf(t *testing.T, w models.WeeklyScore, metric string) models.MetricSc
 
 func scores(t *testing.T, db *database.DB, weeks int) []models.WeeklyScore {
 	t.Helper()
-	out, err := ComputeWeeklyScores(db, scoreProfile, firstFriday, friday(weeks-1))
+	out, err := ComputeWeeklyScores(db, scoreProfile, firstSunday, sunday(weeks-1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestSettlePointIsWhereAWeekChangesNothing(t *testing.T) {
 
 func TestMarkerCarriedThenFades(t *testing.T) {
 	// One VO2 reading of 46 in week 0; the baseline at 35 for a man is 42.
-	db := scoreDB(t, []models.DailyMetric{{Date: friday(0), Metric: ingest.MetricVO2Max, Value: 46}})
+	db := scoreDB(t, []models.DailyMetric{{Date: sunday(0), Metric: ingest.MetricVO2Max, Value: 46}})
 	out := scores(t, db, 7)
 
 	measured := metricOf(t, out[0], "vo2_max")
@@ -138,7 +138,7 @@ func TestMarkerCarriedThenFades(t *testing.T) {
 
 func TestRHRAgainstBaseline(t *testing.T) {
 	values := daily(ingest.MetricRHR, "2026-01-02", 90, 55)               // the 90 days before week 0
-	values = append(values, daily(ingest.MetricRHR, friday(0), 7, 53)...) // week 0
+	values = append(values, daily(ingest.MetricRHR, sunday(0), 7, 53)...) // week 0
 	out := scores(t, scoreDB(t, values), 1)
 	m := metricOf(t, out[0], "rhr")
 	if m.Reference != 55 || m.Value != 53 || m.Points != 2 {
@@ -148,7 +148,7 @@ func TestRHRAgainstBaseline(t *testing.T) {
 
 func TestBehaviourAveragesAndFades(t *testing.T) {
 	// 12,000 steps a day in weeks 0 and 1, then no data.
-	values := daily(ingest.MetricSteps, friday(1), 14, 12000)
+	values := daily(ingest.MetricSteps, sunday(1), 14, 12000)
 	out := scores(t, scoreDB(t, values), 4)
 
 	want := []struct {
@@ -173,7 +173,7 @@ func TestBehaviourAveragesAndFades(t *testing.T) {
 }
 
 func TestBehaviourNeedsThreeDays(t *testing.T) {
-	out := scores(t, scoreDB(t, daily(ingest.MetricSteps, friday(0), 2, 20000)), 1)
+	out := scores(t, scoreDB(t, daily(ingest.MetricSteps, sunday(0), 2, 20000)), 1)
 	if m := metricOf(t, out[0], "steps"); m.Status != models.StatusMissing {
 		t.Errorf("2 days of steps: %s, want missing", m.Status)
 	}
@@ -181,10 +181,10 @@ func TestBehaviourNeedsThreeDays(t *testing.T) {
 
 func TestWorkingSetsUnknownBeforeFirstLine(t *testing.T) {
 	values := []models.DailyMetric{
-		{Date: friday(2), Metric: ingest.MetricWorkingSets, Value: 8},
-		{Date: friday(2), Metric: ingest.MetricWorkingSets + "_other", Value: 0}, // unrelated metric
+		{Date: sunday(2), Metric: ingest.MetricWorkingSets, Value: 8},
+		{Date: sunday(2), Metric: ingest.MetricWorkingSets + "_other", Value: 0}, // unrelated metric
 	}
-	values = append(values, daily(ingest.MetricWorkingSets, friday(3), 7, 2)...) // 14 a week
+	values = append(values, daily(ingest.MetricWorkingSets, sunday(3), 7, 2)...) // 14 a week
 	out := scores(t, scoreDB(t, values), 4)
 
 	for i := 0; i < 2; i++ {
@@ -201,9 +201,9 @@ func TestWorkingSetsUnknownBeforeFirstLine(t *testing.T) {
 }
 
 func TestMindfulnessZeroWhenSynced(t *testing.T) {
-	values := daily(ingest.MetricRHR, friday(0), 7, 50)
-	values = append(values, models.DailyMetric{Date: friday(0), Metric: ingest.MetricMindfulSessions, Value: 1})
-	values = append(values, daily(ingest.MetricRHR, friday(1), 7, 50)...)
+	values := daily(ingest.MetricRHR, sunday(0), 7, 50)
+	values = append(values, models.DailyMetric{Date: sunday(0), Metric: ingest.MetricMindfulSessions, Value: 1})
+	values = append(values, daily(ingest.MetricRHR, sunday(1), 7, 50)...)
 	out := scores(t, scoreDB(t, values), 2)
 
 	if m := metricOf(t, out[0], "mindfulness"); m.Value != 1 || m.Status != models.StatusMeasured {

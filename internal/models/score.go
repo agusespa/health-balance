@@ -32,7 +32,7 @@ type MetricScore struct {
 	WeeksOld int `json:"weeks_old,omitempty"`
 }
 
-// WeeklyScore is the Biological Reserve Score after one Saturday–Friday week.
+// WeeklyScore is the Biological Reserve Score after one Monday–Sunday week.
 type WeeklyScore struct {
 	WeekEnd  string  `json:"week_end"`
 	Score    float64 `json:"score"`

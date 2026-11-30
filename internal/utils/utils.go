@@ -7,13 +7,15 @@ import (
 	"time"
 )
 
-// GetActiveWeekEndDate returns the Friday date for the most recently completed
-// Saturday-Friday week, the one the dashboard scores and labels "Last week".
+// Weeks run Monday to Sunday. A week is scored once its Sunday has passed.
+
+// GetActiveWeekEndDate returns the Sunday date for the most recently completed
+// Monday-Sunday week, the one the dashboard scores and labels "Last week".
 func GetActiveWeekEndDate() string {
 	return getActiveWeekRange(time.Now()).end.Format("2006-01-02")
 }
 
-// GetActiveWeekDateRange returns the Saturday-Friday range of the most recently
+// GetActiveWeekDateRange returns the Monday-Sunday range of the most recently
 // completed week, shown on the dashboard as "Last week".
 func GetActiveWeekDateRange() string {
 	weekRange := getActiveWeekRange(time.Now())
@@ -25,13 +27,18 @@ type weekRange struct {
 	end   time.Time
 }
 
+// CurrentWeek is the Monday-Sunday week in progress on now's date.
+func CurrentWeek(now time.Time) (start, end time.Time) {
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	daysSinceMonday := (int(today.Weekday()) - int(time.Monday) + 7) % 7
+	start = today.AddDate(0, 0, -daysSinceMonday)
+	return start, start.AddDate(0, 0, 6)
+}
+
 func getActiveWeekRange(now time.Time) weekRange {
-	currentDate := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	daysSinceSaturday := (int(currentDate.Weekday()) - int(time.Saturday) + 7) % 7
-	windowStart := currentDate.AddDate(0, 0, -daysSinceSaturday)
-	end := windowStart.AddDate(0, 0, -1)
-	start := end.AddDate(0, 0, -6)
-	return weekRange{start: start, end: end}
+	thisWeek, _ := CurrentWeek(now)
+	end := thisWeek.AddDate(0, 0, -1)
+	return weekRange{start: end.AddDate(0, 0, -6), end: end}
 }
 
 func formatWeekRange(start, end time.Time) string {

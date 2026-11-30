@@ -15,9 +15,9 @@ import (
 	"health-balance/internal/utils"
 )
 
-// ScoreStartWeek is the first week of score history (a Friday). The score
+// ScoreStartWeek is the first week of score history (a Sunday). The score
 // starts there at 1000.
-const ScoreStartWeek = "2024-01-05"
+const ScoreStartWeek = "2024-01-07"
 
 const (
 	dateLayout        = "2006-01-02"
@@ -51,7 +51,7 @@ func GetWeeklyScores(db database.Querier) ([]models.WeeklyScore, error) {
 	return ComputeWeeklyScores(db, *profile, ScoreStartWeek, utils.GetActiveWeekEndDate())
 }
 
-// ComputeWeeklyScores scores each week whose Friday is between firstWeek and
+// ComputeWeeklyScores scores each week whose Sunday is between firstWeek and
 // lastWeek. The score starts at 1000; each week the aging tax is taken off and
 // the score moves 12 % of the way toward the week's target, 1000 plus the sum
 // of all metric points.

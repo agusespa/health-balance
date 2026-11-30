@@ -6,9 +6,12 @@
 
 	// The button sits inside a <p>, where a <dialog> can't go, and inside sections that
 	// restyle colours. So the dialog is created on open and moved to <body>.
+	// It takes focus itself rather than its close button, which iOS would
+	// otherwise draw with a focus ring after a tap.
 	function present(dialog: HTMLDialogElement) {
 		document.body.appendChild(dialog);
 		dialog.showModal();
+		dialog.focus();
 		return () => dialog.remove();
 	}
 
@@ -92,6 +95,9 @@
 		color: var(--text);
 		box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
 		animation: pop 160ms ease-out;
+	}
+	.info-dialog:focus {
+		outline: none;
 	}
 	.info-dialog::backdrop {
 		background: rgba(13, 13, 11, 0.45);
@@ -178,7 +184,10 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.info-dialog,
-		.info-dialog::backdrop {
+		.info-dialog:focus {
+		outline: none;
+	}
+	.info-dialog::backdrop {
 			animation: none;
 		}
 	}

@@ -39,7 +39,7 @@ type IngestRun struct {
 
 // Insight is the cached Claude summary for one week.
 type Insight struct {
-	WeekEnd   string // Friday that closes the week
+	WeekEnd   string // Sunday that closes the week
 	Model     string
 	CreatedAt time.Time
 	Markdown  string

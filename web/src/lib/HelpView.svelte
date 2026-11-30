@@ -1,7 +1,7 @@
 <section class="card">
 	<h2>Biological Reserve Score</h2>
 	<p>
-		A slow-moving estimate of your long-term health reserve, updated once a week (Saturday to Friday) from your health
+		A slow-moving estimate of your long-term health reserve, updated once a week (Monday to Sunday) from your health
 		data and gym log. Nothing is entered by hand. History starts at 1000 in the first week of 2024.
 	</p>
 </section>

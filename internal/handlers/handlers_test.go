@@ -7,13 +7,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"health-balance/internal/database"
 	"health-balance/internal/ingest"
 	"health-balance/internal/models"
 	"health-balance/internal/testutil"
+	"health-balance/internal/utils"
 )
 
 func setupTestHandler() (*Handler, *testutil.MockDB) {
@@ -72,6 +75,21 @@ func TestDashboardWithoutProfile(t *testing.T) {
 	}
 }
 
+func TestDashboardThisWeek(t *testing.T) {
+	start, _ := utils.CurrentWeek(time.Now())
+	day := start.Format(time.DateOnly)
+	h := realHandler(t, nil, []models.DailyMetric{
+		{Date: day, Metric: ingest.MetricVO2Max, Value: 50},
+		{Date: day, Metric: ingest.MetricRHR, Value: 50},
+		{Date: start.AddDate(0, 0, -1).Format(time.DateOnly), Metric: ingest.MetricVO2Max, Value: 50},
+	})
+	got := decode[dashboardResponse](t, serve(t, h, "GET", "/api/dashboard", "")).ThisWeek
+	want := thisWeek{Start: day, End: start.AddDate(0, 0, 6).Format(time.DateOnly), Synced: []string{day}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("this week %+v, want %+v", got, want)
+	}
+}
+
 func TestLatestData(t *testing.T) {
 	h := realHandler(t, nil, []models.DailyMetric{{Date: "2024-03-01", Metric: ingest.MetricVO2Max, Value: 50}})
 	rec := serve(t, h, "GET", "/api/latest-data", "")
@@ -86,7 +104,7 @@ func TestLatestData(t *testing.T) {
 func TestDrivers(t *testing.T) {
 	h := realHandler(t, profile, []models.DailyMetric{{Date: "2024-03-01", Metric: ingest.MetricVO2Max, Value: 50}})
 	res := decode[driversResponse](t, serve(t, h, "GET", "/api/drivers", ""))
-	if len(res.Metrics) != 11 || len(res.Weeks) < 100 || res.Weeks[0].WeekEnd != "2024-01-05" {
+	if len(res.Metrics) != 11 || len(res.Weeks) < 100 || res.Weeks[0].WeekEnd != "2024-01-07" {
 		t.Fatalf("%d metrics, %d weeks, first %+v", len(res.Metrics), len(res.Weeks), res.Weeks[0])
 	}
 	vo2 := -1
@@ -99,7 +117,7 @@ func TestDrivers(t *testing.T) {
 		if len(w.Points) != 11 || w.Aging <= 0 {
 			t.Fatalf("week %s has %d points, aging %v", w.WeekEnd, len(w.Points), w.Aging)
 		}
-		if w.WeekEnd == "2024-03-01" && w.Points[vo2] <= 0 {
+		if w.WeekEnd == "2024-03-03" && w.Points[vo2] <= 0 {
 			t.Errorf("vo2 points in its week: %v", w.Points[vo2])
 		}
 	}
@@ -117,18 +135,18 @@ func TestDashboardScoresAndHistory(t *testing.T) {
 	}
 
 	list := decode[[]scoreSummary](t, serve(t, h, "GET", "/api/scores", ""))
-	if len(list) < 100 || list[0].WeekEnd != res.Week.End || list[len(list)-1].WeekEnd != "2024-01-05" {
+	if len(list) < 100 || list[0].WeekEnd != res.Week.End || list[len(list)-1].WeekEnd != "2024-01-07" {
 		t.Errorf("scores: %d weeks, first %s, last %s", len(list), list[0].WeekEnd, list[len(list)-1].WeekEnd)
 	}
 
-	week := decode[models.WeeklyScore](t, serve(t, h, "GET", "/api/weeks/2024-03-01", ""))
+	week := decode[models.WeeklyScore](t, serve(t, h, "GET", "/api/weeks/2024-03-03", ""))
 	for _, m := range week.Metrics {
 		if m.Metric == "vo2_max" && (m.Status != models.StatusMeasured || m.Points <= 0) {
 			t.Errorf("vo2 in its week: %+v", m)
 		}
 	}
-	if rec := serve(t, h, "GET", "/api/weeks/2024-03-02", ""); rec.Code != http.StatusNotFound {
-		t.Errorf("non-Friday week: %d", rec.Code)
+	if rec := serve(t, h, "GET", "/api/weeks/2024-03-01", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("non-Sunday week: %d", rec.Code)
 	}
 	if rec := serve(t, h, "GET", "/api/weeks/nope", ""); rec.Code != http.StatusBadRequest {
 		t.Errorf("bad date: %d", rec.Code)

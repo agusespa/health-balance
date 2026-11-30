@@ -14,14 +14,14 @@ func TestGetActiveWeekEndDate(t *testing.T) {
 		t.Fatalf("GetActiveWeekEndDate() returned invalid format: %v", err)
 	}
 
-	if parsed.Weekday() != time.Friday {
-		t.Fatalf("GetActiveWeekEndDate() returned %v, which is a %v, not a Friday", dateStr, parsed.Weekday())
+	if parsed.Weekday() != time.Sunday {
+		t.Fatalf("GetActiveWeekEndDate() returned %v, which is a %v, not a Sunday", dateStr, parsed.Weekday())
 	}
 
 	now := time.Now()
 	currentDate := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	daysSinceSaturday := (int(currentDate.Weekday()) - int(time.Saturday) + 7) % 7
-	expected := currentDate.AddDate(0, 0, -daysSinceSaturday-1)
+	daysSinceMonday := (int(currentDate.Weekday()) - int(time.Monday) + 7) % 7
+	expected := currentDate.AddDate(0, 0, -daysSinceMonday-1)
 	if parsed.Format("2006-01-02") != expected.Format("2006-01-02") {
 		t.Fatalf("GetActiveWeekEndDate() = %s, want %s", dateStr, expected.Format("2006-01-02"))
 	}
@@ -36,11 +36,11 @@ func TestGetActiveWeekDateRange(t *testing.T) {
 	now := time.Now()
 	weekRange := getActiveWeekRange(now)
 
-	if weekRange.start.Weekday() != time.Saturday {
-		t.Fatalf("Calculated range start is %v, not Saturday", weekRange.start.Weekday())
+	if weekRange.start.Weekday() != time.Monday {
+		t.Fatalf("Calculated range start is %v, not Monday", weekRange.start.Weekday())
 	}
-	if weekRange.end.Weekday() != time.Friday {
-		t.Fatalf("Calculated range end is %v, not Friday", weekRange.end.Weekday())
+	if weekRange.end.Weekday() != time.Sunday {
+		t.Fatalf("Calculated range end is %v, not Sunday", weekRange.end.Weekday())
 	}
 
 	daysDiff := weekRange.end.Sub(weekRange.start).Hours() / 24
@@ -62,28 +62,28 @@ func TestGetActiveWeekRange(t *testing.T) {
 		wantEnd   string
 	}{
 		{
-			name:      "Saturday starts new entry window",
-			now:       time.Date(2026, 4, 4, 9, 0, 0, 0, time.UTC),
-			wantStart: "2026-03-28",
-			wantEnd:   "2026-04-03",
+			name:      "Monday starts a new week",
+			now:       time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC),
+			wantStart: "2026-11-23",
+			wantEnd:   "2026-11-29",
 		},
 		{
-			name:      "Friday still edits previous completed week",
-			now:       time.Date(2026, 4, 3, 12, 0, 0, 0, time.UTC),
-			wantStart: "2026-03-21",
-			wantEnd:   "2026-03-27",
+			name:      "Sunday still shows the previous completed week",
+			now:       time.Date(2026, 11, 29, 22, 0, 0, 0, time.UTC),
+			wantStart: "2026-11-16",
+			wantEnd:   "2026-11-22",
 		},
 		{
-			name:      "Tuesday stays in same entry window",
-			now:       time.Date(2026, 3, 31, 12, 0, 0, 0, time.UTC),
-			wantStart: "2026-03-21",
-			wantEnd:   "2026-03-27",
+			name:      "Thursday stays in the same week",
+			now:       time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC),
+			wantStart: "2026-11-16",
+			wantEnd:   "2026-11-22",
 		},
 		{
 			name:      "Cross year boundary",
-			now:       time.Date(2027, 1, 2, 8, 0, 0, 0, time.UTC),
-			wantStart: "2026-12-26",
-			wantEnd:   "2027-01-01",
+			now:       time.Date(2027, 1, 4, 8, 0, 0, 0, time.UTC),
+			wantStart: "2026-12-28",
+			wantEnd:   "2027-01-03",
 		},
 	}
 

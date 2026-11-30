@@ -56,6 +56,8 @@ export interface Nutrition {
 export interface Dashboard {
 	profile_complete: boolean;
 	week: { end: string; range: string };
+	/** The Monday–Sunday week still being collected; `synced` lists its days with any data. */
+	this_week: { start: string; end: string; synced: string[] };
 	score: WeeklyScore | null;
 	/** Newest day with any stored value (YYYY-MM-DD), or "" when there is none. */
 	latest_data: string;

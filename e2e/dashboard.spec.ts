@@ -4,8 +4,10 @@ test('shows the score with markers and behaviours', async ({ page }) => {
 	await page.goto('/');
 
 	await expect(page.getByTestId('score-value')).toHaveText(/^\d{3,4}$/);
-	// The dashboard scores the last finished Saturday–Friday week, and says so.
+	// The dashboard scores the last finished Monday–Sunday week, and says so.
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('Last week');
+	// The week in progress shows how many of its days have synced.
+	await expect(page.getByTestId('this-week-synced')).toHaveText(/^[1-7]\/7$/);
 	// The seed has data up to today.
 	await expect(page.getByTestId('stale-badge')).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Profile', exact: true })).toBeVisible();

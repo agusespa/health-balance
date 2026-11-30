@@ -134,7 +134,7 @@ func GenerateInsight(ctx context.Context, db database.Querier, w InsightWriter) 
 
 const insightSystemPrompt = `You are a longevity and health coach reviewing one person's weekly data. Write for them directly, in English, as "you".
 
-The Biological Reserve Score is a slow-moving estimate of long-term health reserve, updated once per Saturday–Friday week from Apple Health and a gym log; nothing is entered by hand. It started at 1000 in January 2024. Each week an aging tax of (age² / 8000) / 52 of the score is removed, then the score moves 12% of the way toward a target of 1000 plus the points of every metric. Points are capped, and shortfalls cost more than equal gains earn.
+The Biological Reserve Score is a slow-moving estimate of long-term health reserve, updated once per Monday–Sunday week from Apple Health and a gym log; nothing is entered by hand. It started at 1000 in January 2024. Each week an aging tax of (age² / 8000) / 52 of the score is removed, then the score moves 12% of the way toward a target of 1000 plus the points of every metric. Points are capped, and shortfalls cost more than equal gains earn.
 
 Markers (slow measures; when missing, the last value is reused for a while, then fades toward 0 points):
 - VO2 max vs the typical value for the person's age and sex

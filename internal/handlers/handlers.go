@@ -64,9 +64,18 @@ type weekInfo struct {
 	Range string `json:"range"`
 }
 
+// thisWeek is the Monday–Sunday week still being collected: its range and the
+// days that have any data so far (oldest first).
+type thisWeek struct {
+	Start  string   `json:"start"`
+	End    string   `json:"end"`
+	Synced []string `json:"synced"`
+}
+
 type dashboardResponse struct {
 	ProfileComplete bool                       `json:"profile_complete"`
 	Week            weekInfo                   `json:"week"`
+	ThisWeek        thisWeek                   `json:"this_week"`
 	Score           *models.WeeklyScore        `json:"score"`
 	LatestData      string                     `json:"latest_data"`
 	Nutrition       *services.NutritionSummary `json:"nutrition"`
@@ -84,6 +93,19 @@ func (h *Handler) HandleDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res.LatestData = latest
+
+	start, end := utils.CurrentWeek(time.Now())
+	res.ThisWeek = thisWeek{Start: start.Format(time.DateOnly), End: end.Format(time.DateOnly), Synced: []string{}}
+	rows, err := h.db.GetDailyMetrics(res.ThisWeek.Start, res.ThisWeek.End)
+	if err != nil {
+		internalError(w, "this week", err)
+		return
+	}
+	for _, r := range rows {
+		if n := len(res.ThisWeek.Synced); n == 0 || res.ThisWeek.Synced[n-1] != r.Date {
+			res.ThisWeek.Synced = append(res.ThisWeek.Synced, r.Date)
+		}
+	}
 
 	nutrition, err := services.GetNutritionSummary(h.db, time.Now().AddDate(0, 0, -1))
 	if err != nil {
