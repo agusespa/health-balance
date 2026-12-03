@@ -32,7 +32,7 @@ export interface WeeklyScore {
 	metrics: MetricScore[];
 }
 
-export type ScoreSummary = Omit<WeeklyScore, 'metrics'>;
+export type ScoreSummary = Omit<WeeklyScore, 'metrics' | 'settle'>;
 
 /** Daily averages over the logged days of the last 7 full days. Not scored. */
 export interface Nutrition {
@@ -55,7 +55,8 @@ export interface Nutrition {
 
 export interface Dashboard {
 	profile_complete: boolean;
-	week: { end: string; range: string };
+	/** The last completed week, the one `score` is for. */
+	week: { end: string };
 	/** The Monday–Sunday week still being collected; `synced` lists its days with any data. */
 	this_week: { start: string; end: string; synced: string[] };
 	score: WeeklyScore | null;

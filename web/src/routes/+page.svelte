@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api, type Dashboard } from '#lib/api.ts';
-	import MetricCard from '#lib/MetricCard.svelte';
+	import MetricCards from '#lib/MetricCards.svelte';
 	import NutritionCard from '#lib/NutritionCard.svelte';
 	import PullToRefresh from '#lib/PullToRefresh.svelte';
 	import ScoreHeader from '#lib/ScoreHeader.svelte';
 	import ScoreMeaning from '#lib/ScoreMeaning.svelte';
-	import { noNewData } from '#lib/format.ts';
+	import { noNewData, weekRange } from '#lib/format.ts';
 
 	let data = $state<Dashboard | null>(null);
 	let error = $state('');
@@ -22,18 +22,14 @@
 
 	onMount(load);
 
-
 	const score = $derived(data?.score ?? null);
-	const markers = $derived(score?.metrics.filter((m) => m.kind === 'marker') ?? []);
-	const behaviours = $derived(score?.metrics.filter((m) => m.kind === 'behaviour') ?? []);
 	// The notice itself is on the profile page; here the profile icon gets a badge.
 	const stale = $derived(!!data && noNewData(data.latest_data));
-
 </script>
 
 <PullToRefresh onrefresh={load} />
 
-<ScoreHeader eyebrow="Last week" deltaLabel="vs prior week" title={data?.week.range ?? ''} {score} loading={!data} {error}>
+<ScoreHeader eyebrow="Last week" deltaLabel="vs prior week" title={data ? weekRange(data.week.end) : ''} {score} loading={!data} {error}>
 	{#snippet actions()}
 		<a href="/insights" aria-label="AI insights" class="icon-btn">
 			<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -77,11 +73,8 @@
 {/if}
 
 {#if score}
-	<MetricCard title="Markers" info="Not measured every week. When a week has no new reading, the last one is reused for 2 to 16 weeks depending on the marker, then fades by a quarter each week." metrics={markers} />
-	<MetricCard title="Behaviours" info="Each week scores the average of the last 4 weeks, so a steady habit counts more than one good or bad week." metrics={behaviours} />
+	<MetricCards metrics={score.metrics} />
 {/if}
-
-
 
 <style>
 	.badged {

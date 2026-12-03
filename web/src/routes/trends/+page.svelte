@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api, type Drivers } from '#lib/api.ts';
-	import InfoTip from '#lib/InfoTip.svelte';
 	import LineChart from '#lib/LineChart.svelte';
-	import MetricIcon from '#lib/MetricIcon.svelte';
+	import MetricRow from '#lib/MetricRow.svelte';
 	import PointsBars from '#lib/PointsBars.svelte';
+	import PointsSection from '#lib/PointsSection.svelte';
 	import PullToRefresh from '#lib/PullToRefresh.svelte';
 	import TopBar from '#lib/TopBar.svelte';
 	import { shortDate, signed } from '#lib/format.ts';
@@ -44,14 +44,14 @@
 	const drivers = $derived(
 		(data?.metrics ?? [])
 			.map((m, i) => {
-				const points = weeks.map((w) => w.points[i]);
-				const avg = points.reduce((sum, p) => sum + p, 0) / Math.max(1, points.length);
-				return { ...m, points, avg };
+				const weekly = weeks.map((w) => w.points[i]);
+				const avg = weekly.reduce((sum, p) => sum + p, 0) / Math.max(1, weekly.length);
+				return { ...m, weekly, avg };
 			})
 			.sort((a, b) => b.avg - a.avg)
 	);
 	// Bars share a scale across rows so contributions compare at a glance.
-	const scale = $derived(Math.max(8, ...drivers.flatMap((d) => d.points.map(Math.abs))));
+	const scale = $derived(Math.max(8, ...drivers.flatMap((d) => d.weekly.map(Math.abs))));
 	const total = $derived(drivers.reduce((sum, d) => sum + d.avg, 0));
 	const aging = $derived(weeks.reduce((sum, w) => sum + w.aging, 0) / Math.max(1, weeks.length));
 	// Metrics minus aging, from 1000, is roughly where the score levels off.
@@ -86,40 +86,24 @@
 		<LineChart points={weeks.map((w) => ({ x: shortDate(w.week_end), y: w.score }))} baseline={1000} height={140} />
 	</section>
 
-	<section class="section" data-testid="trend-drivers">
-		<div class="head">
-			<p class="section-label">
-				What drove it
-				<InfoTip
-					label="How drivers are measured"
-					id="info-drivers"
-					text="Each bar is one week: how many points the metric added to that week's target (up) or cost it (down). The number is the average over the period. Aging takes points too. 1000 plus metrics minus aging is about where the score levels off; it climbs when it's below that and falls when it's above."
-				/>
-			</p>
-			<span class="total num" class:pos={total > 0.05} class:neg={total < -0.05}>{signed(total)}</span>
-		</div>
+	<PointsSection
+		title="What drove it"
+		infoLabel="How drivers are measured"
+		infoId="info-drivers"
+		info="Each bar is one week: how many points the metric added to that week's target (up) or cost it (down). The number is the average over the period. Aging takes points too. 1000 plus metrics minus aging is about where the score levels off; it climbs when it's below that and falls when it's above."
+		{total}
+		testid="trend-drivers"
+	>
 		{#each drivers as d (d.metric)}
-			<div class="row" data-testid={`driver-${d.metric}`}>
-				<MetricIcon metric={d.metric} />
-				<div class="what">
-					<span class="label">{d.label}</span>
-					<span class="sub">
-						{#if d.status === 'missing'}
-							no data yet
-						{:else}
-							now {d.value_text} <span class="vs">vs</span> {d.reference_text}
-						{/if}
-					</span>
-				</div>
-				<div class="bars"><PointsBars points={d.points} {scale} /></div>
-				<span class="points num" class:pos={d.avg > 0.05} class:neg={d.avg < -0.05}>{signed(d.avg)}</span>
-			</div>
+			<MetricRow metric={d} points={d.avg} testid={`driver-${d.metric}`} now vizWidth={84}>
+				<div><PointsBars points={d.weekly} {scale} /></div>
+			</MetricRow>
 		{/each}
 		<div class="net" data-testid="trend-net">
 			<span>Metrics <span class="num">{signed(total)}</span>, aging <span class="num">−{aging.toFixed(1)}</span></span>
 			<span>levels off near <strong class="num">{levelsOff}</strong></span>
 		</div>
-	</section>
+	</PointsSection>
 {/if}
 
 <style>
@@ -135,53 +119,6 @@
 	.summary .num {
 		font-size: 0.85rem;
 	}
-	.head {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		margin-bottom: 0.15rem;
-	}
-	.head .section-label {
-		display: flex;
-		align-items: center;
-		gap: 0.25rem;
-		margin: 0;
-	}
-	.total {
-		font-size: 0.75rem;
-		color: var(--muted);
-	}
-	.row {
-		display: grid;
-		grid-template-columns: 30px 1fr 84px 3.2rem;
-		align-items: center;
-		gap: 0.75rem;
-		padding: 0.7rem 0;
-		border-top: 1px solid var(--border);
-	}
-	.head + .row {
-		border-top: none;
-	}
-	.what {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
-	.label {
-		font-size: 0.95rem;
-	}
-	.sub {
-		color: var(--muted);
-		font-size: 0.78rem;
-		margin-top: 3px;
-		font-variant-numeric: tabular-nums;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.vs {
-		opacity: 0.7;
-	}
 	.net {
 		display: flex;
 		justify-content: space-between;
@@ -192,12 +129,6 @@
 		color: var(--muted);
 	}
 	.net strong {
-		font-weight: 600;
-		color: var(--text-secondary);
-	}
-	.points {
-		text-align: right;
-		font-size: 0.88rem;
 		font-weight: 600;
 		color: var(--text-secondary);
 	}

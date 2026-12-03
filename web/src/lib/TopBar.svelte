@@ -2,57 +2,30 @@
 	import type { Snippet } from 'svelte';
 
 	/**
-	 * The coloured, sticky top of every page. It reaches up under the iOS status
-	 * bar (which blurs whatever is behind it) and keeps its controls a safe
-	 * distance below it. On the home page a `.band-hero` continues the colour
-	 * underneath and scrolls away beneath this bar; past `threshold` the `lead`
-	 * content (e.g. the week) gives way to a compact summary (`compact`).
+	 * The coloured, sticky top of the pages below the home page: a Back link,
+	 * the title and optional actions. It reaches up under the iOS status bar
+	 * (which blurs whatever is behind it) and keeps its controls a safe
+	 * distance below it.
 	 */
-	let {
-		title = '',
-		back = '/',
-		home = false,
-		threshold = 220,
-		lead,
-		compact,
-		actions
-	}: {
-		title?: string;
-		back?: string;
-		home?: boolean;
-		threshold?: number;
-		lead?: Snippet;
-		compact?: Snippet;
-		actions?: Snippet;
-	} = $props();
+	let { title = '', back = '/', actions }: { title?: string; back?: string; actions?: Snippet } = $props();
 
 	let y = $state(0);
 	const raised = $derived(y > 4);
-	const condensed = $derived(y > threshold);
 </script>
 
 <svelte:window bind:scrollY={y} />
 
-<header class="appbar band" class:raised class:sub={!home} class:home>
+<header class="appbar band" class:raised>
 	<div class="inner">
 		<div class="lead">
-			{#if home}
-				<div class="swap">
-					<div class="layer" class:out={condensed} aria-hidden={condensed}>{@render lead?.()}</div>
-					<div class="layer" class:out={!condensed} aria-hidden={!condensed}>{@render compact?.()}</div>
-				</div>
-			{:else}
-				<a class="back" href={back}>
-					<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-						<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-					</svg>
-					Back
-				</a>
-			{/if}
+			<a class="back" href={back}>
+				<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+					<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+				</svg>
+				Back
+			</a>
 		</div>
-		{#if !home}
-			<h1 class="mid">{title}</h1>
-		{/if}
+		<h1 class="mid">{title}</h1>
 		<div class="trail">{@render actions?.()}</div>
 	</div>
 </header>
@@ -72,8 +45,6 @@
 		background: var(--header-bg);
 		color: var(--text);
 		transition: box-shadow 0.2s;
-	}
-	.appbar.sub {
 		margin-bottom: 1rem;
 	}
 	.appbar.raised {
@@ -89,27 +60,9 @@
 		align-items: center;
 		gap: 0.5rem;
 	}
-	.home .inner {
-		grid-template-columns: 1fr auto;
-	}
 	.lead {
 		justify-self: start;
 		min-width: 0;
-	}
-	.swap {
-		display: grid;
-		align-items: center;
-	}
-	.layer {
-		grid-area: 1 / 1;
-		transition:
-			opacity 0.2s,
-			transform 0.2s;
-	}
-	.layer.out {
-		opacity: 0;
-		transform: translateY(6px);
-		pointer-events: none;
 	}
 	.trail {
 		justify-self: end;
