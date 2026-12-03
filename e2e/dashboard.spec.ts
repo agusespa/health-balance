@@ -120,6 +120,11 @@ test('shows nutrition for the last 7 days, unscored', async ({ page }) => {
 	await expect(card.getByTestId('nutrition-protein')).toContainText(/g\/kg/);
 	await expect(card.getByTestId('nutrition-fiber')).toContainText(/\d+ g/);
 	await expect(card.getByTestId('nutrition-water')).toContainText(/\d\.\d L/);
+
+	// It sits between the score explanation and the markers.
+	const y = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
+	expect(await y('card-meaning')).toBeLessThan(await y('card-nutrition'));
+	expect(await y('card-nutrition')).toBeLessThan(await y('card-markers'));
 });
 
 test('stale data badges the profile icon and explains on the profile page', async ({ page }) => {

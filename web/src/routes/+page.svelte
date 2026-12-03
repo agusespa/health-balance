@@ -70,13 +70,17 @@
 
 {#if score}
 	<ScoreMeaning {score} week={data?.this_week} />
-	<MetricCard title="Markers" info="Not measured every week. When a week has no new reading, the last one is reused for 2 to 16 weeks depending on the marker, then fades by a quarter each week." metrics={markers} />
-	<MetricCard title="Behaviours" info="Each week scores the average of the last 4 weeks, so a steady habit counts more than one good or bad week." metrics={behaviours} />
 {/if}
 
 {#if data?.nutrition}
 	<NutritionCard nutrition={data.nutrition} />
 {/if}
+
+{#if score}
+	<MetricCard title="Markers" info="Not measured every week. When a week has no new reading, the last one is reused for 2 to 16 weeks depending on the marker, then fades by a quarter each week." metrics={markers} />
+	<MetricCard title="Behaviours" info="Each week scores the average of the last 4 weeks, so a steady habit counts more than one good or bad week." metrics={behaviours} />
+{/if}
+
 
 
 <style>

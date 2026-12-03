@@ -6,6 +6,12 @@
       "runtimeExecutable": "make",
       "runtimeArgs": ["run"],
       "port": 8080
+    },
+    {
+      "name": "health-balance-seeded",
+      "runtimeExecutable": "./scripts/e2e-server.sh",
+      "runtimeArgs": [],
+      "port": 8181
     }
   ]
 }
