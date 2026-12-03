@@ -480,10 +480,14 @@ const (
 )
 
 // cappedContribution turns a difference from neutral into points: gains and
-// shortfalls have their own slope and cap, so falling short costs more.
+// shortfalls have their own slope and cap, so falling short costs more. A
+// shortfall slope of 0 makes the metric a bonus only.
 func cappedContribution(delta, positiveSlope, negativeSlope, positiveCap, negativeCap float64) float64 {
 	if delta >= 0 {
 		return math.Min(delta*positiveSlope, positiveCap)
+	}
+	if negativeSlope == 0 {
+		return 0
 	}
 	return math.Max(delta*negativeSlope, -negativeCap)
 }
@@ -521,7 +525,10 @@ var (
 	stepsCurve    = curve{1.0, 1.5, 3, 5}
 	exerciseCurve = curve{1.5, 2.5, 6, 9}
 	setsCurve     = curve{1.2, 1.5, 6, 8}
-	mindfulCurve  = curve{0.6, 1.0, 2, 3}
+	// Mindfulness is a bonus only: its direct link to longevity is weak, its
+	// likely benefits already show in HRV, resting HR, blood pressure and
+	// sleep, and an unlogged session looks the same as none.
+	mindfulCurve = curve{0.5, 0, 1.5, 0}
 )
 
 // AgingPoints is a week's aging tax in target points: how far the target must

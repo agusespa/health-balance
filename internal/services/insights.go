@@ -149,7 +149,7 @@ Behaviours (scored on a 4-week average):
 - Steps vs 8,000 a day
 - Exercise minutes vs 150 a week
 - Gym working sets vs 10 a week
-- Mindfulness sessions vs 3 a week
+- Mindfulness sessions above 3 a week, a small bonus only (up to +1.5); fewer cost nothing
 
 Nutrition is shown but not scored: daily food energy, protein, carbs, fat, fiber and water from a food diary the person fills in by hand, plus active and resting energy burned from the Watch (kcal_out). A day under 1000 kcal eaten is most likely an unfinished diary, not a fast; leave it out. Mention nutrition only when it plausibly explains another metric (weight, sleep, recovery, training) or protein is clearly short for someone who lifts.
 

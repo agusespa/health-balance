@@ -215,6 +215,16 @@ func TestMindfulnessZeroWhenSynced(t *testing.T) {
 	}
 }
 
+func TestMindfulnessIsBonusOnly(t *testing.T) {
+	for _, tc := range []struct{ sessions, want float64 }{
+		{0, 0}, {2, 0}, {3, 0}, {4, 0.5}, {6, 1.5}, {10, 1.5},
+	} {
+		if got := mindfulCurve.points(tc.sessions - 3); got != tc.want || math.Signbit(got) {
+			t.Errorf("%v sessions: %v points, want %v", tc.sessions, got, tc.want)
+		}
+	}
+}
+
 func TestGetWeeklyScoresNeedsProfile(t *testing.T) {
 	if _, err := GetWeeklyScores(&testutil.MockDB{}); !errors.Is(err, ErrProfileRequired) {
 		t.Errorf("err = %v, want ErrProfileRequired", err)

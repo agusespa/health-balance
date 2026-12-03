@@ -47,7 +47,7 @@
 		<li><strong>Steps</strong> vs 8,000 a day.</li>
 		<li><strong>Exercise minutes</strong> vs 150 a week.</li>
 		<li><strong>Working sets</strong> from the gym log vs 10 a week.</li>
-		<li><strong>Mindfulness sessions</strong> vs 3 a week.</li>
+		<li><strong>Mindfulness sessions</strong> above 3 a week add a small bonus (up to +1.5); fewer cost nothing.</li>
 	</ul>
 </section>
 
