@@ -2,6 +2,8 @@ package database
 
 import (
 	"database/sql"
+	"errors"
+
 	"health-balance/internal/models"
 )
 
@@ -21,32 +23,21 @@ func (db *DB) GetUserProfile() (*models.UserProfile, error) {
 	err := db.QueryRow("SELECT id, birth_date, sex, height_cm FROM user_profile ORDER BY id DESC LIMIT 1").
 		Scan(&profile.Id, &profile.BirthDate, &profile.Sex, &profile.HeightCm)
 
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
-
 	return &profile, err
 }
 
+// SaveUserProfile stores the single profile, replacing the newest one if there is one.
 func (db *DB) SaveUserProfile(profile models.UserProfile) error {
-	var existingID int
-	err := db.QueryRow("SELECT id FROM user_profile LIMIT 1").Scan(&existingID)
-
-	if err != nil && err != sql.ErrNoRows {
-		return err
-	}
-
-	if existingID > 0 {
-		// Update existing profile
-		_, err = db.Exec(`
-			UPDATE user_profile SET birth_date = ?, sex = ?, height_cm = ? WHERE id = ?
-		`, profile.BirthDate, profile.Sex, profile.HeightCm, existingID)
-	} else {
-		// Insert new profile
-		_, err = db.Exec(`
-			INSERT INTO user_profile (birth_date, sex, height_cm) VALUES (?, ?, ?)
-		`, profile.BirthDate, profile.Sex, profile.HeightCm)
-	}
-
+	_, err := db.Exec(`
+		INSERT INTO user_profile (id, birth_date, sex, height_cm)
+		VALUES (COALESCE((SELECT MAX(id) FROM user_profile), 1), ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			birth_date = excluded.birth_date,
+			sex = excluded.sex,
+			height_cm = excluded.height_cm`,
+		profile.BirthDate, profile.Sex, profile.HeightCm)
 	return err
 }

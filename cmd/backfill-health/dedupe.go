@@ -2,6 +2,7 @@ package main
 
 import (
 	"strings"
+	"time"
 
 	"health-balance/internal/ingest"
 )
@@ -30,7 +31,7 @@ func dedupeSources(samples []ingest.Sample) []ingest.Sample {
 		case s.Key == ingest.KeySleep:
 			return group{s.Key, ingest.NightOf(s.Start)}, true
 		case ingest.Summed(s.Key):
-			return group{s.Key, s.Start.Format("2006-01-02")}, true
+			return group{s.Key, s.Start.Format(time.DateOnly)}, true
 		}
 		return group{}, false
 	}

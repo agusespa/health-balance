@@ -49,8 +49,8 @@ type NutritionSummary struct {
 // returns nil when no nutrition at all was logged in that time.
 func GetNutritionSummary(db database.Querier, to time.Time) (*NutritionSummary, error) {
 	from := to.AddDate(0, 0, -(NutritionDays - 1))
-	toS := to.Format(dateLayout)
-	rows, err := db.GetDailyMetrics(from.AddDate(0, 0, -weightLookbackDays).Format(dateLayout), toS,
+	toS := to.Format(time.DateOnly)
+	rows, err := db.GetDailyMetrics(from.AddDate(0, 0, -weightLookbackDays).Format(time.DateOnly), toS,
 		ingest.MetricEnergyIn, ingest.MetricProtein, ingest.MetricCarbs, ingest.MetricFat, ingest.MetricFiber, ingest.MetricWater,
 		ingest.MetricActiveEnergy, ingest.MetricRestingEnergy, ingest.MetricWeightKg)
 	if err != nil {
@@ -58,15 +58,12 @@ func GetNutritionSummary(db database.Querier, to time.Time) (*NutritionSummary, 
 	}
 	s := newSeries(rows)
 
-	sum := NutritionSummary{From: from.Format(dateLayout), To: toS, Days: NutritionDays}
+	sum := NutritionSummary{From: from.Format(time.DateOnly), To: toS, Days: NutritionDays}
 	anything := false
 	var burned, balance float64
 	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
-		date := d.Format(dateLayout)
-		day := func(metric string) (float64, bool) {
-			v, ok := s.byMetric[metric][date]
-			return v, ok
-		}
+		date := d.Format(time.DateOnly)
+		day := func(metric string) (float64, bool) { return s.on(metric, date) }
 		if v, ok := day(ingest.MetricWater); ok {
 			sum.WaterDays++
 			sum.WaterMl += v
@@ -89,12 +86,10 @@ func GetNutritionSummary(db database.Querier, to time.Time) (*NutritionSummary, 
 		sum.CarbsG += c
 		sum.FatG += f
 		sum.FiberG += fib
-		active, okA := day(ingest.MetricActiveEnergy)
-		resting, okR := day(ingest.MetricRestingEnergy)
-		if okA && okR {
+		if out, ok := s.energyOut(date); ok {
 			sum.BalanceDays++
-			burned += active + resting
-			balance += kcal - active - resting
+			burned += out
+			balance += kcal - out
 		}
 	}
 	if !anything {
@@ -107,7 +102,7 @@ func GetNutritionSummary(db database.Querier, to time.Time) (*NutritionSummary, 
 		sum.CarbsG = round(sum.CarbsG/n, 0)
 		sum.FatG = round(sum.FatG/n, 0)
 		sum.FiberG = round(sum.FiberG/n, 0)
-		if kg, ok := s.last(ingest.MetricWeightKg, from.AddDate(0, 0, -weightLookbackDays).Format(dateLayout), toS); ok && kg > 0 {
+		if kg, ok := s.last(ingest.MetricWeightKg, from.AddDate(0, 0, -weightLookbackDays).Format(time.DateOnly), toS); ok && kg > 0 {
 			sum.ProteinPerKg = round(sum.ProteinG/kg, 1)
 		}
 	}
@@ -119,4 +114,12 @@ func GetNutritionSummary(db database.Querier, to time.Time) (*NutritionSummary, 
 		sum.WaterMl = round(sum.WaterMl/n, 0)
 	}
 	return &sum, nil
+}
+
+// energyOut is the active plus resting energy burned on a date, when both
+// were recorded.
+func (s series) energyOut(date string) (float64, bool) {
+	active, okA := s.on(ingest.MetricActiveEnergy, date)
+	resting, okR := s.on(ingest.MetricRestingEnergy, date)
+	return active + resting, okA && okR
 }

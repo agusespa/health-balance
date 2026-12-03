@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"health-balance/internal/ingest"
 	"health-balance/internal/utils"
@@ -26,7 +27,8 @@ func (f *fakeWriter) Write(_ context.Context, system, user string) (string, stri
 }
 
 func TestGenerateInsightStoresLatestWeek(t *testing.T) {
-	week := utils.GetActiveWeekEndDate()
+	_, end := utils.LastWeek(time.Now())
+	week := end.Format(time.DateOnly)
 	values := daily(ingest.MetricRHR, week, 30, 52)
 	values = append(values, daily(ingest.MetricSleepHours, week, 14, 7.5)...)
 	values = append(values, daily(ingest.MetricSleepBedtime, week, 14, 300)...)

@@ -51,7 +51,7 @@ func IngestShortcutRows(db database.Querier, rows string, receivedAt time.Time) 
 	}
 
 	for _, s := range samples {
-		d := s.Start.Format("2006-01-02")
+		d := s.Start.Format(time.DateOnly)
 		if res.From == "" || d < res.From {
 			res.From = d
 		}
@@ -98,7 +98,7 @@ func staleDiaryDays(samples []ingest.Sample, daily []ingest.DailyValue, to strin
 	for _, dv := range daily {
 		have[models.DayMetric{Date: dv.Date, Metric: dv.Metric}] = true
 	}
-	end, err := time.Parse("2006-01-02", to)
+	end, err := time.Parse(time.DateOnly, to)
 	if err != nil {
 		return nil
 	}
@@ -108,13 +108,13 @@ func staleDiaryDays(samples []ingest.Sample, daily []ingest.DailyValue, to strin
 		if !ok {
 			continue
 		}
-		start, err := time.Parse("2006-01-02", from)
+		start, err := time.Parse(time.DateOnly, from)
 		if err != nil {
 			continue
 		}
 		metric, _ := ingest.MetricFor(key)
 		for d := start.AddDate(0, 0, 1); !d.After(end); d = d.AddDate(0, 0, 1) {
-			dm := models.DayMetric{Date: d.Format("2006-01-02"), Metric: metric}
+			dm := models.DayMetric{Date: d.Format(time.DateOnly), Metric: metric}
 			if !have[dm] {
 				out = append(out, dm)
 			}

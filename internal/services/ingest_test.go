@@ -62,9 +62,15 @@ func TestIngestShortcutRowsStoresAndIsIdempotent(t *testing.T) {
 		t.Errorf("steps %v, want 9500 + 9700 from both sources", steps)
 	}
 
-	run, _ := db.GetLastIngestRun(models.IngestKindShortcut)
-	if run == nil || !run.ReceivedAt.Equal(now.Add(time.Hour)) || run.Accepted != 4 {
-		t.Errorf("last run %+v", run)
+	var receivedAt string
+	var accepted int
+	err = db.QueryRow(`SELECT received_at, accepted FROM ingest_runs WHERE kind = ? ORDER BY id DESC LIMIT 1`, models.IngestKindShortcut).
+		Scan(&receivedAt, &accepted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at, _ := time.Parse(time.RFC3339Nano, receivedAt); !at.Equal(now.Add(time.Hour)) || accepted != 4 {
+		t.Errorf("last run received %s with %d accepted", receivedAt, accepted)
 	}
 }
 

@@ -49,6 +49,9 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	})
 }
 
+// msgProfileRequired answers a request that needs the score before the profile is set.
+const msgProfileRequired = "set your birth date, sex and height in Settings first"
+
 type apiError struct {
 	Error string `json:"error"`
 }
@@ -60,8 +63,7 @@ func (h *Handler) HandleAppHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 type weekInfo struct {
-	End   string `json:"end"`
-	Range string `json:"range"`
+	End string `json:"end"`
 }
 
 // thisWeek is the Monday–Sunday week still being collected: its range and the
@@ -85,7 +87,9 @@ type dashboardResponse struct {
 // per-metric breakdown, the newest day with any data, and nutrition over the
 // last full days (today is still being logged).
 func (h *Handler) HandleDashboard(w http.ResponseWriter, r *http.Request) {
-	res := dashboardResponse{Week: weekInfo{End: utils.GetActiveWeekEndDate(), Range: utils.GetActiveWeekDateRange()}}
+	now := time.Now()
+	_, lastEnd := utils.LastWeek(now)
+	res := dashboardResponse{Week: weekInfo{End: lastEnd.Format(time.DateOnly)}}
 
 	latest, err := h.db.GetLatestDataDate()
 	if err != nil {
@@ -94,7 +98,7 @@ func (h *Handler) HandleDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	res.LatestData = latest
 
-	start, end := utils.CurrentWeek(time.Now())
+	start, end := utils.CurrentWeek(now)
 	res.ThisWeek = thisWeek{Start: start.Format(time.DateOnly), End: end.Format(time.DateOnly), Synced: []string{}}
 	rows, err := h.db.GetDailyMetrics(res.ThisWeek.Start, res.ThisWeek.End)
 	if err != nil {
@@ -107,7 +111,7 @@ func (h *Handler) HandleDashboard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	nutrition, err := services.GetNutritionSummary(h.db, time.Now().AddDate(0, 0, -1))
+	nutrition, err := services.GetNutritionSummary(h.db, now.AddDate(0, 0, -1))
 	if err != nil {
 		internalError(w, "nutrition", err)
 		return
@@ -224,7 +228,7 @@ func (h *Handler) HandleWeek(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) weeklyScores(w http.ResponseWriter) ([]models.WeeklyScore, bool) {
 	scores, err := services.GetWeeklyScores(h.db)
 	if errors.Is(err, services.ErrProfileRequired) {
-		writeJSON(w, http.StatusConflict, apiError{"set your birth date, sex and height in Settings first"})
+		writeJSON(w, http.StatusConflict, apiError{msgProfileRequired})
 		return nil, false
 	}
 	if err != nil {
@@ -277,7 +281,7 @@ func (h *Handler) HandlePutProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var problems []string
-	if birth, err := time.Parse("2006-01-02", p.BirthDate); err != nil || birth.After(time.Now()) {
+	if birth, err := time.Parse(time.DateOnly, p.BirthDate); err != nil || birth.After(time.Now()) {
 		problems = append(problems, "birth date must be a past date (YYYY-MM-DD)")
 	}
 	if p.Sex != "male" && p.Sex != "female" {
@@ -326,7 +330,7 @@ func (h *Handler) HandleRegenerateInsight(w http.ResponseWriter, r *http.Request
 	case errors.Is(err, services.ErrInsightsDisabled):
 		writeJSON(w, http.StatusServiceUnavailable, apiError{"insights are off: set CLAUDE_RUN_URL or ANTHROPIC_API_KEY on the server"})
 	case errors.Is(err, services.ErrProfileRequired):
-		writeJSON(w, http.StatusConflict, apiError{"set your birth date, sex and height in Settings first"})
+		writeJSON(w, http.StatusConflict, apiError{msgProfileRequired})
 	case err != nil:
 		log.Printf("regenerate insight: %v", err)
 		writeJSON(w, http.StatusBadGateway, apiError{"couldn't write insights right now; try again later"})
@@ -350,7 +354,7 @@ func writeInsight(w http.ResponseWriter, in *models.Insight) {
 }
 
 func validDate(s string) bool {
-	_, err := time.Parse("2006-01-02", s)
+	_, err := time.Parse(time.DateOnly, s)
 	return err == nil
 }
 

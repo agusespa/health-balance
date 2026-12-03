@@ -136,26 +136,28 @@ func TestGetLatestDataDate(t *testing.T) {
 	}
 }
 
-func TestGetLastIngestRun(t *testing.T) {
+func TestSaveIngestRecordsRun(t *testing.T) {
 	db := openTestDB(t)
-	if r, err := db.GetLastIngestRun(models.IngestKindShortcut); err != nil || r != nil {
-		t.Fatalf("empty db: got %v, %v", r, err)
-	}
-
 	t0 := time.Date(2026, 11, 24, 6, 30, 0, 0, time.UTC)
-	for i, kind := range []string{models.IngestKindShortcut, models.IngestKindShortcut, models.IngestKindGym} {
-		run := models.IngestRun{Kind: kind, ReceivedAt: t0.Add(time.Duration(i) * time.Hour), Rows: i}
-		if _, err := db.SaveIngest(run, nil, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	r, err := db.GetLastIngestRun(models.IngestKindShortcut)
+	run := models.IngestRun{Kind: models.IngestKindShortcut, ReceivedAt: t0, Rows: 5, Accepted: 4, Rejected: 1, FromDate: "2026-11-17", ToDate: "2026-11-23"}
+	id, err := db.SaveIngest(run, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r == nil || r.Rows != 1 || !r.ReceivedAt.Equal(t0.Add(time.Hour)) {
-		t.Errorf("got %+v, want the second shortcut run", r)
+
+	var got models.IngestRun
+	var receivedAt string
+	err = db.QueryRow(`SELECT id, received_at, kind, rows, accepted, rejected, from_date, to_date FROM ingest_runs`).
+		Scan(&got.Id, &receivedAt, &got.Kind, &got.Rows, &got.Accepted, &got.Rejected, &got.FromDate, &got.ToDate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ReceivedAt, err = time.Parse(timeLayout, receivedAt); err != nil {
+		t.Fatal(err)
+	}
+	run.Id = id
+	if got != run {
+		t.Errorf("got %+v, want %+v", got, run)
 	}
 }
 

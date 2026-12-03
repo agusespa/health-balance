@@ -98,14 +98,11 @@ func GenerateInsight(ctx context.Context, db database.Querier, w InsightWriter) 
 	generateMu.Lock()
 	defer generateMu.Unlock()
 
-	profile, err := db.GetUserProfile()
+	profile, err := requireProfile(db)
 	if err != nil {
 		return nil, err
 	}
-	if profile == nil || profile.BirthDate == "" || profile.HeightCm <= 0 {
-		return nil, ErrProfileRequired
-	}
-	scores, err := GetWeeklyScores(db)
+	scores, err := weeklyScores(db, *profile)
 	if err != nil {
 		return nil, err
 	}
@@ -113,8 +110,8 @@ func GenerateInsight(ctx context.Context, db database.Querier, w InsightWriter) 
 		return nil, errors.New("no weekly scores yet")
 	}
 	latest := scores[len(scores)-1]
-	end, _ := time.Parse(dateLayout, latest.WeekEnd)
-	daily, err := db.GetDailyMetrics(end.AddDate(0, 0, -(insightDailyDays-1)).Format(dateLayout), latest.WeekEnd)
+	end, _ := time.Parse(time.DateOnly, latest.WeekEnd)
+	daily, err := db.GetDailyMetrics(end.AddDate(0, 0, -(insightDailyDays-1)).Format(time.DateOnly), latest.WeekEnd)
 	if err != nil {
 		return nil, err
 	}
@@ -219,23 +216,14 @@ func insightUserPrompt(p models.UserProfile, scores []models.WeeklyScore, daily 
 		{ingest.MetricFiber, "fiber_g", "%.0f"},
 		{ingest.MetricWater, "water_ml", "%.0f"},
 	}
-	byDate := map[string]map[string]float64{}
+	s := newSeries(daily)
+	seen := map[string]bool{}
+	var dates []string
 	for _, d := range daily {
-		if byDate[d.Date] == nil {
-			byDate[d.Date] = map[string]float64{}
+		if !seen[d.Date] {
+			seen[d.Date] = true
+			dates = append(dates, d.Date)
 		}
-		byDate[d.Date][d.Metric] = d.Value
-	}
-	for _, day := range byDate {
-		active, okA := day[ingest.MetricActiveEnergy]
-		resting, okR := day[ingest.MetricRestingEnergy]
-		if okA && okR {
-			day[metricKcalOut] = active + resting
-		}
-	}
-	dates := make([]string, 0, len(byDate))
-	for d := range byDate {
-		dates = append(dates, d)
 	}
 	sort.Strings(dates)
 
@@ -247,7 +235,10 @@ func insightUserPrompt(p models.UserProfile, scores []models.WeeklyScore, daily 
 	for _, d := range dates {
 		b.WriteString("| " + d + " |")
 		for _, c := range cols {
-			v, ok := byDate[d][c.metric]
+			v, ok := s.on(c.metric, d)
+			if c.metric == metricKcalOut {
+				v, ok = s.energyOut(d)
+			}
 			switch {
 			case !ok:
 				b.WriteString(" |")

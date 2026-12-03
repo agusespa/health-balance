@@ -37,7 +37,7 @@ func TestReadExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := stats.ExportDate.Format("2006-01-02"); got != "2026-11-25" {
+	if got := stats.ExportDate.Format(time.DateOnly); got != "2026-11-25" {
 		t.Errorf("export date %s", got)
 	}
 	if stats.Records != 6 {

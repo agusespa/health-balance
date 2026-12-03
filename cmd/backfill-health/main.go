@@ -60,7 +60,7 @@ func run(exportPath, dbPath, from, to string, fallback *time.Location, dryRun bo
 	var samples []ingest.Sample
 	stats, err := ingest.ReadExport(bufio.NewReaderSize(f, 1<<20), fallback, func(s ingest.Sample) {
 		// Keep the evening before `from` so the first night is complete.
-		if d := s.Start.Format("2006-01-02"); d >= dayBefore(from) && (to == "" || d <= to) {
+		if d := s.Start.Format(time.DateOnly); d >= dayBefore(from) && (to == "" || d <= to) {
 			samples = append(samples, s)
 		}
 	})
@@ -71,10 +71,10 @@ func run(exportPath, dbPath, from, to string, fallback *time.Location, dryRun bo
 		if stats.ExportDate.IsZero() {
 			return fmt.Errorf("export has no ExportDate; pass -to")
 		}
-		to = stats.ExportDate.AddDate(0, 0, -1).Format("2006-01-02")
+		to = stats.ExportDate.AddDate(0, 0, -1).Format(time.DateOnly)
 	}
 	log.Printf("Read %d records in %v; export date %s; using %d samples",
-		stats.Records, time.Since(started).Round(time.Millisecond), stats.ExportDate.Format("2006-01-02"), len(samples))
+		stats.Records, time.Since(started).Round(time.Millisecond), stats.ExportDate.Format(time.DateOnly), len(samples))
 	for reason, n := range stats.Rejected {
 		log.Printf("  rejected %6d × %s", n, reason)
 	}
@@ -149,9 +149,9 @@ func run(exportPath, dbPath, from, to string, fallback *time.Location, dryRun bo
 }
 
 func dayBefore(date string) string {
-	t, err := time.Parse("2006-01-02", date)
+	t, err := time.Parse(time.DateOnly, date)
 	if err != nil {
 		return date
 	}
-	return t.AddDate(0, 0, -1).Format("2006-01-02")
+	return t.AddDate(0, 0, -1).Format(time.DateOnly)
 }

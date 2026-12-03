@@ -27,7 +27,6 @@ type ingestError struct {
 // was stored. Like the rest of the app it has no auth of its own: it relies on
 // Cloudflare Access (or a private network) in front of the app.
 func (h *Handler) HandleIngestHealth(w http.ResponseWriter, r *http.Request) {
-
 	var req ingestRequest
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxIngestBody))
 	if err := dec.Decode(&req); err != nil {

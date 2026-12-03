@@ -22,7 +22,6 @@ type DayMetric struct {
 const (
 	IngestKindShortcut = "shortcut"
 	IngestKindBackfill = "backfill"
-	IngestKindGym      = "gym"
 )
 
 // IngestRun records one delivery of data, for "last sync" and staleness checks.

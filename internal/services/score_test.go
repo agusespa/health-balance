@@ -33,17 +33,17 @@ func scoreDB(t *testing.T, values []models.DailyMetric) *database.DB {
 
 // daily returns one value per day for n days ending on last (inclusive).
 func daily(metric, last string, n int, value float64) []models.DailyMetric {
-	end, _ := time.Parse(dateLayout, last)
+	end, _ := time.Parse(time.DateOnly, last)
 	var out []models.DailyMetric
 	for i := n - 1; i >= 0; i-- {
-		out = append(out, models.DailyMetric{Date: end.AddDate(0, 0, -i).Format(dateLayout), Metric: metric, Value: value})
+		out = append(out, models.DailyMetric{Date: end.AddDate(0, 0, -i).Format(time.DateOnly), Metric: metric, Value: value})
 	}
 	return out
 }
 
 func sunday(i int) string {
-	f, _ := time.Parse(dateLayout, firstSunday)
-	return f.AddDate(0, 0, 7*i).Format(dateLayout)
+	f, _ := time.Parse(time.DateOnly, firstSunday)
+	return f.AddDate(0, 0, 7*i).Format(time.DateOnly)
 }
 
 func metricOf(t *testing.T, w models.WeeklyScore, metric string) models.MetricScore {

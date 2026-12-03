@@ -75,7 +75,7 @@ func generate(today time.Time, days int, r *rand.Rand) []models.DailyMetric {
 	}
 	for i := days; i >= 1; i-- {
 		day := today.AddDate(0, 0, -i)
-		date := day.Format("2006-01-02")
+		date := day.Format(time.DateOnly)
 		progress := 1 - float64(i)/float64(days) // 0 → 1 over the period
 		noise := func(sd float64) float64 { return r.NormFloat64() * sd }
 

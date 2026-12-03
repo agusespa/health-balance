@@ -129,27 +129,6 @@ func (db *DB) GetLatestDataDate() (string, error) {
 	return date.String, nil
 }
 
-// GetLastIngestRun returns the most recent run of the given kind, or nil.
-func (db *DB) GetLastIngestRun(kind string) (*models.IngestRun, error) {
-	var r models.IngestRun
-	var receivedAt string
-	err := db.QueryRow(`
-		SELECT id, received_at, kind, rows, accepted, rejected, from_date, to_date
-		FROM ingest_runs WHERE kind = ?
-		ORDER BY received_at DESC, id DESC LIMIT 1`, kind).
-		Scan(&r.Id, &receivedAt, &r.Kind, &r.Rows, &r.Accepted, &r.Rejected, &r.FromDate, &r.ToDate)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if r.ReceivedAt, err = time.Parse(timeLayout, receivedAt); err != nil {
-		return nil, err
-	}
-	return &r, nil
-}
-
 // SaveInsight stores (or replaces) the insight for a week.
 func (db *DB) SaveInsight(in models.Insight) error {
 	if in.CreatedAt.IsZero() {

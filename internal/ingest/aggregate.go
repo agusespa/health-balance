@@ -65,9 +65,9 @@ const (
 )
 
 type metricSpec struct {
-	metric string
-	reduce reduction
-	summed bool // a total or average over the day, so a partial day is wrong
+	metric   string
+	reduce   reduction
+	wholeDay bool // a total or average over the day, so a partial day is wrong
 }
 
 var keyMetric = map[string]metricSpec{
@@ -107,6 +107,7 @@ func MetricFor(key string) (string, bool) {
 type dayMetric struct{ date, metric string }
 
 type acc struct {
+	spec    metricSpec
 	last    Sample
 	sum     float64
 	n       int
@@ -130,8 +131,8 @@ func Aggregate(samples []Sample, opt Options) []DailyValue {
 			oldest = d
 		}
 	}
-	skip := func(date string, summed bool) bool {
-		return summed && opt.SkipOldestDay && date == oldest
+	skip := func(date string, wholeDay bool) bool {
+		return wholeDay && opt.SkipOldestDay && date == oldest
 	}
 
 	accs := map[dayMetric]*acc{}
@@ -158,7 +159,7 @@ func Aggregate(samples []Sample, opt Options) []DailyValue {
 		dm := dayMetric{dayOf(s.Start), km.metric}
 		a := accs[dm]
 		if a == nil {
-			a = &acc{sources: map[string]bool{}}
+			a = &acc{spec: km, sources: map[string]bool{}}
 			accs[dm] = a
 		}
 		a.n++
@@ -171,12 +172,11 @@ func Aggregate(samples []Sample, opt Options) []DailyValue {
 
 	var out []DailyValue
 	for dm, a := range accs {
-		km := metricInfo(dm.metric)
-		if skip(dm.date, km.summed) {
+		if skip(dm.date, a.spec.wholeDay) {
 			continue
 		}
 		dv := DailyValue{Date: dm.date, Metric: dm.metric}
-		switch km.reduce {
+		switch a.spec.reduce {
 		case reduceLast:
 			dv.Value, dv.Samples, dv.Source = a.last.Value, a.n, a.last.Source
 		case reduceMean:
@@ -228,15 +228,6 @@ func OldestDays(samples []Sample) map[string]string {
 	return out
 }
 
-func metricInfo(metric string) metricSpec {
-	for _, km := range keyMetric {
-		if km.metric == metric {
-			return km
-		}
-	}
-	return metricSpec{}
-}
-
 // Summed reports whether a key's daily value is the total of its samples.
 func Summed(key string) bool {
 	return keyMetric[key].reduce == reduceSum
@@ -254,5 +245,5 @@ func joinSources(sources map[string]bool) string {
 // dayOf is the calendar date in the time's own offset, which is the offset the
 // iPhone recorded it in.
 func dayOf(t time.Time) string {
-	return t.Format("2006-01-02")
+	return t.Format(time.DateOnly)
 }

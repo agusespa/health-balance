@@ -20,7 +20,6 @@ import (
 const ScoreStartWeek = "2024-01-07"
 
 const (
-	dateLayout        = "2006-01-02"
 	minDaysPerWeek    = 3 // a daily metric needs this many days to count for a week
 	behaviourWindow   = 4 // weeks averaged for behaviours
 	behaviourDrift    = 0.5
@@ -41,6 +40,21 @@ var ErrProfileRequired = errors.New("profile required for score calculation")
 // GetWeeklyScores computes the score for every completed week from
 // ScoreStartWeek to the last completed week, from the automatic daily data.
 func GetWeeklyScores(db database.Querier) ([]models.WeeklyScore, error) {
+	profile, err := requireProfile(db)
+	if err != nil {
+		return nil, err
+	}
+	return weeklyScores(db, *profile)
+}
+
+func weeklyScores(db database.Querier, profile models.UserProfile) ([]models.WeeklyScore, error) {
+	_, end := utils.LastWeek(time.Now())
+	return ComputeWeeklyScores(db, profile, ScoreStartWeek, end.Format(time.DateOnly))
+}
+
+// requireProfile loads the profile, or returns ErrProfileRequired when it
+// lacks what the score needs.
+func requireProfile(db database.Querier) (*models.UserProfile, error) {
 	profile, err := db.GetUserProfile()
 	if err != nil {
 		return nil, err
@@ -48,7 +62,7 @@ func GetWeeklyScores(db database.Querier) ([]models.WeeklyScore, error) {
 	if profile == nil || profile.BirthDate == "" || profile.HeightCm <= 0 {
 		return nil, ErrProfileRequired
 	}
-	return ComputeWeeklyScores(db, *profile, ScoreStartWeek, utils.GetActiveWeekEndDate())
+	return profile, nil
 }
 
 // ComputeWeeklyScores scores each week whose Sunday is between firstWeek and
@@ -56,11 +70,11 @@ func GetWeeklyScores(db database.Querier) ([]models.WeeklyScore, error) {
 // the score moves 12 % of the way toward the week's target, 1000 plus the sum
 // of all metric points.
 func ComputeWeeklyScores(db database.Querier, profile models.UserProfile, firstWeek, lastWeek string) ([]models.WeeklyScore, error) {
-	first, err := time.Parse(dateLayout, firstWeek)
+	first, err := time.Parse(time.DateOnly, firstWeek)
 	if err != nil {
 		return nil, err
 	}
-	last, err := time.Parse(dateLayout, lastWeek)
+	last, err := time.Parse(time.DateOnly, lastWeek)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +82,7 @@ func ComputeWeeklyScores(db database.Querier, profile models.UserProfile, firstW
 		return nil, nil
 	}
 
-	rows, err := db.GetDailyMetrics(first.AddDate(0, 0, -historyLookbackDy).Format(dateLayout), lastWeek)
+	rows, err := db.GetDailyMetrics(first.AddDate(0, 0, -historyLookbackDy).Format(time.DateOnly), lastWeek)
 	if err != nil {
 		return nil, fmt.Errorf("load daily metrics: %w", err)
 	}
@@ -103,7 +117,7 @@ func ComputeWeeklyScores(db database.Querier, profile models.UserProfile, firstW
 		next := math.Max(0, post+(target-post)*scoreAdjustmentRate)
 
 		out = append(out, models.WeeklyScore{
-			WeekEnd:  end.Format(dateLayout),
+			WeekEnd:  end.Format(time.DateOnly),
 			Score:    next,
 			Change:   next - current,
 			AgingTax: tax,
@@ -123,8 +137,8 @@ type week struct {
 	profile    models.UserProfile
 }
 
-func (w week) from() string { return w.start.Format(dateLayout) }
-func (w week) to() string   { return w.end.Format(dateLayout) }
+func (w week) from() string { return w.start.Format(time.DateOnly) }
+func (w week) to() string   { return w.end.Format(time.DateOnly) }
 
 // series holds daily values by metric and date.
 type series struct {
@@ -147,6 +161,12 @@ func newSeries(rows []models.DailyMetric) series {
 	return s
 }
 
+// on returns a metric's value on one date.
+func (s series) on(metric, date string) (float64, bool) {
+	v, ok := s.byMetric[metric][date]
+	return v, ok
+}
+
 // in returns the values with from <= date <= to, in date order.
 func (s series) in(metric, from, to string) []float64 {
 	dates := s.dates[metric]
@@ -158,16 +178,32 @@ func (s series) in(metric, from, to string) []float64 {
 	return out
 }
 
-func (s series) mean(metric, from, to string) (float64, int) {
+// sum returns the total of the values with from <= date <= to, and how many there are.
+func (s series) sum(metric, from, to string) (float64, int) {
 	vals := s.in(metric, from, to)
-	if len(vals) == 0 {
+	var total float64
+	for _, v := range vals {
+		total += v
+	}
+	return total, len(vals)
+}
+
+func (s series) mean(metric, from, to string) (float64, int) {
+	total, n := s.sum(metric, from, to)
+	if n == 0 {
 		return 0, 0
 	}
-	var sum float64
-	for _, v := range vals {
-		sum += v
+	return total / float64(n), n
+}
+
+// baseline is a metric's mean over the given number of days before the week,
+// or fallback when fewer than minBaselineDays of them have data.
+func (s series) baseline(metric string, w week, days int, fallback float64) float64 {
+	base, n := s.mean(metric, w.start.AddDate(0, 0, -days).Format(time.DateOnly), w.start.AddDate(0, 0, -1).Format(time.DateOnly))
+	if n < minBaselineDays {
+		return fallback
 	}
-	return sum / float64(len(vals)), len(vals)
+	return base
 }
 
 func (s series) last(metric, from, to string) (float64, bool) {
@@ -278,7 +314,12 @@ func (t *behaviourTrack) step(obs float64, ok bool) (smoothed float64, status st
 		}
 		t.history = append(t.history, v)
 	}
-	return averageLastN(t.history, behaviourWindow, func(v float64) float64 { return v }), status
+	recent := t.history[max(0, len(t.history)-behaviourWindow):]
+	var total float64
+	for _, v := range recent {
+		total += v
+	}
+	return total / float64(len(recent)), status
 }
 
 // weeksOld is how many weeks ago the habit was last measured, or 0 when it
@@ -340,18 +381,15 @@ func (t *tracks) score(w week, s, sleepScores series) []models.MetricScore {
 	// Resting heart rate vs your 90-day average.
 	{
 		v, n := s.mean(ingest.MetricRHR, from, to)
-		base, bn := s.mean(ingest.MetricRHR, w.start.AddDate(0, 0, -rhrBaselineDays).Format(dateLayout), w.start.AddDate(0, 0, -1).Format(dateLayout))
-		if bn < minBaselineDays {
-			base = v
-		}
+		base := s.baseline(ingest.MetricRHR, w, rhrBaselineDays, v)
 		out = append(out, t.rhr.step(w, n >= minDaysPerWeek, marker("rhr", "Resting HR", v, base,
 			fmt0(v)+" bpm", fmt0(base)+" (90-day avg)", rhrCurve.points(base-v), rhrCurve.maxGain)))
 	}
 	// HRV vs your 60-day average, as a percentage.
 	{
 		v, n := s.mean(ingest.MetricHRV, from, to)
-		base, bn := s.mean(ingest.MetricHRV, w.start.AddDate(0, 0, -hrvBaselineDays).Format(dateLayout), w.start.AddDate(0, 0, -1).Format(dateLayout))
-		if bn < minBaselineDays || base <= 0 {
+		base := s.baseline(ingest.MetricHRV, w, hrvBaselineDays, v)
+		if base <= 0 {
 			base = v
 		}
 		pct := 0.0
@@ -398,21 +436,13 @@ func (t *tracks) score(w week, s, sleepScores series) []models.MetricScore {
 	{
 		// Gym logging started with the first SETS line; before that it's unknown.
 		started := s.firstDate(ingest.MetricWorkingSets)
-		vals := s.in(ingest.MetricWorkingSets, from, to)
-		var sum float64
-		for _, v := range vals {
-			sum += v
-		}
+		sets, days := s.sum(ingest.MetricWorkingSets, from, to)
 		avg, status := 0.0, models.StatusMissing
 		if started != "" && started <= to {
-			avg, status = t.sets.step(sum, len(vals) > 0)
+			avg, status = t.sets.step(sets, days > 0)
 		}
-		m := behaviour("working_sets", "Working sets", status, avg, 10,
-			fmt0(avg)+"/wk", "10/wk", setsCurve.points((avg-10)/2.0), setsCurve.maxGain)
-		if status == models.StatusMissing {
-			m.Points, m.ValueText = 0, "no data"
-		}
-		out = append(out, aged(m, &t.sets))
+		out = append(out, aged(behaviour("working_sets", "Working sets", status, avg, 10,
+			fmt0(avg)+"/wk", "10/wk", setsCurve.points((avg-10)/2.0), setsCurve.maxGain), &t.sets))
 	}
 	{
 		// Health only records sessions that happened, so a synced week with
@@ -421,10 +451,7 @@ func (t *tracks) score(w week, s, sleepScores series) []models.MetricScore {
 		if _, stepsDays := s.mean(ingest.MetricSteps, from, to); stepsDays > synced {
 			synced = stepsDays
 		}
-		var sessions float64
-		for _, v := range s.in(ingest.MetricMindfulSessions, from, to) {
-			sessions += v
-		}
+		sessions, _ := s.sum(ingest.MetricMindfulSessions, from, to)
 		avg, status := t.mindful.step(sessions, synced >= minDaysPerWeek)
 		out = append(out, aged(behaviour("mindfulness", "Mindfulness", status, avg, 3,
 			fmt1(avg)+"/wk", "3/wk", mindfulCurve.points(avg-3), mindfulCurve.maxGain), &t.mindful))
@@ -479,38 +506,21 @@ const (
 	scoreAdjustmentRate = 0.12
 )
 
-// cappedContribution turns a difference from neutral into points: gains and
-// shortfalls have their own slope and cap, so falling short costs more. A
-// shortfall slope of 0 makes the metric a bonus only.
-func cappedContribution(delta, positiveSlope, negativeSlope, positiveCap, negativeCap float64) float64 {
-	if delta >= 0 {
-		return math.Min(delta*positiveSlope, positiveCap)
-	}
-	if negativeSlope == 0 {
-		return 0
-	}
-	return math.Max(delta*negativeSlope, -negativeCap)
-}
-
-func averageLastN[T any](items []T, window int, value func(T) float64) float64 {
-	if len(items) == 0 {
-		return 0
-	}
-	start := max(0, len(items)-window)
-	var total float64
-	for _, item := range items[start:] {
-		total += value(item)
-	}
-	return total / float64(len(items[start:]))
-}
-
-// curve turns a difference from neutral into points with cappedContribution.
+// curve turns a difference from neutral into points: gains and shortfalls
+// have their own slope and cap, so falling short costs more. A loss slope of 0
+// makes the metric a bonus only.
 type curve struct {
 	gainSlope, lossSlope, maxGain, maxLoss float64
 }
 
 func (c curve) points(delta float64) float64 {
-	return cappedContribution(delta, c.gainSlope, c.lossSlope, c.maxGain, c.maxLoss)
+	if delta >= 0 {
+		return math.Min(delta*c.gainSlope, c.maxGain)
+	}
+	if c.lossSlope == 0 {
+		return 0
+	}
+	return math.Max(delta*c.lossSlope, -c.maxLoss)
 }
 
 var (
