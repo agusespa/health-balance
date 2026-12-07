@@ -4,7 +4,8 @@
 
 	/**
 	 * The week still being collected, on one line: a day chip for each day,
-	 * filled once that day has any synced data. Shown at the foot of the score card.
+	 * outlined while it has only part of its data and filled once a sync arrived
+	 * after the day ended. Shown at the foot of the score card.
 	 */
 	let { week }: { week: Dashboard['this_week'] } = $props();
 
@@ -19,7 +20,8 @@
 				date,
 				letter: d.toLocaleDateString('en-US', { weekday: 'narrow' }),
 				name: d.toLocaleDateString('en-US', { weekday: 'long' }),
-				synced: week.synced.includes(date),
+				complete: week.complete.includes(date),
+				partial: week.synced.includes(date) && !week.complete.includes(date),
 				future: date > today
 			};
 		});
@@ -28,19 +30,20 @@
 
 <div class="this-week" data-testid="this-week">
 	<p class="section-label" title={`${shortDate(week.start)} - ${shortDate(week.end)}`}>This week</p>
-	<ol class="days" aria-label="Days with synced data">
+	<ol class="days" aria-label="Days with complete data">
 		{#each days as d (d.date)}
 			<li
-				class:synced={d.synced}
+				class:complete={d.complete}
+				class:partial={d.partial}
 				class:future={d.future}
 				class:today={d.date === today}
-				aria-label={`${d.name}: ${d.synced ? 'synced' : d.future ? 'not yet' : 'no data'}`}
+				aria-label={`${d.name}: ${d.complete ? 'complete' : d.partial ? 'partial' : d.future ? 'not yet' : 'no data'}`}
 			>
 				{d.letter}
 			</li>
 		{/each}
 	</ol>
-	<p class="count num" data-testid="this-week-synced">{week.synced.length}/7</p>
+	<p class="count num" data-testid="this-week-complete">{week.complete.length}/7</p>
 </div>
 
 <style>
@@ -74,15 +77,19 @@
 		font-weight: 600;
 		color: var(--muted);
 	}
-	.days li.synced {
+	.days li.complete {
 		background: var(--positive);
 		border-color: var(--positive);
 		color: var(--surface);
 	}
+	.days li.partial {
+		border-color: var(--positive);
+		color: var(--positive);
+	}
 	.days li.future {
 		opacity: 0.45;
 	}
-	.days li.today:not(.synced) {
+	.days li.today:not(.complete, .partial) {
 		border-color: var(--text-secondary);
 		color: var(--text);
 	}

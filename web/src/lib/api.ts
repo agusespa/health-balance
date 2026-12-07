@@ -57,8 +57,11 @@ export interface Dashboard {
 	profile_complete: boolean;
 	/** The last completed week, the one `score` is for. */
 	week: { end: string };
-	/** The Monday–Sunday week still being collected; `synced` lists its days with any data. */
-	this_week: { start: string; end: string; synced: string[] };
+	/**
+	 * The Monday–Sunday week still being collected: `synced` lists its days with
+	 * any data, `complete` those a sync reached after the day ended.
+	 */
+	this_week: { start: string; end: string; synced: string[]; complete: string[] };
 	score: WeeklyScore | null;
 	/** Newest day with any stored value (YYYY-MM-DD), or "" when there is none. */
 	latest_data: string;

@@ -66,12 +66,32 @@ type weekInfo struct {
 	End string `json:"end"`
 }
 
-// thisWeek is the Monday–Sunday week still being collected: its range and the
-// days that have any data so far (oldest first).
+// thisWeek is the Monday–Sunday week still being collected: its range, the
+// days that have any data so far, and those of them that are complete
+// (oldest first).
 type thisWeek struct {
-	Start  string   `json:"start"`
-	End    string   `json:"end"`
-	Synced []string `json:"synced"`
+	Start    string   `json:"start"`
+	End      string   `json:"end"`
+	Synced   []string `json:"synced"`
+	Complete []string `json:"complete"`
+}
+
+// syncedDays lists the dates with any data and, of those, the complete ones:
+// a day is complete once a sync arrived after it ended. Each sync resends the
+// last days, so that sync carried the whole day. Rows come ordered by date.
+func syncedDays(rows []models.DailyMetric) (synced, complete []string) {
+	synced, complete = []string{}, []string{}
+	for _, r := range rows {
+		if n := len(synced); n == 0 || synced[n-1] != r.Date {
+			synced = append(synced, r.Date)
+		}
+		if r.UpdatedAt.In(time.Local).Format(time.DateOnly) > r.Date {
+			if n := len(complete); n == 0 || complete[n-1] != r.Date {
+				complete = append(complete, r.Date)
+			}
+		}
+	}
+	return synced, complete
 }
 
 type dashboardResponse struct {
@@ -99,17 +119,13 @@ func (h *Handler) HandleDashboard(w http.ResponseWriter, r *http.Request) {
 	res.LatestData = latest
 
 	start, end := utils.CurrentWeek(now)
-	res.ThisWeek = thisWeek{Start: start.Format(time.DateOnly), End: end.Format(time.DateOnly), Synced: []string{}}
+	res.ThisWeek = thisWeek{Start: start.Format(time.DateOnly), End: end.Format(time.DateOnly)}
 	rows, err := h.db.GetDailyMetrics(res.ThisWeek.Start, res.ThisWeek.End)
 	if err != nil {
 		internalError(w, "this week", err)
 		return
 	}
-	for _, r := range rows {
-		if n := len(res.ThisWeek.Synced); n == 0 || res.ThisWeek.Synced[n-1] != r.Date {
-			res.ThisWeek.Synced = append(res.ThisWeek.Synced, r.Date)
-		}
-	}
+	res.ThisWeek.Synced, res.ThisWeek.Complete = syncedDays(rows)
 
 	nutrition, err := services.GetNutritionSummary(h.db, now.AddDate(0, 0, -1))
 	if err != nil {

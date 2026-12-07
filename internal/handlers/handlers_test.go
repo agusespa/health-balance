@@ -84,9 +84,40 @@ func TestDashboardThisWeek(t *testing.T) {
 		{Date: start.AddDate(0, 0, -1).Format(time.DateOnly), Metric: ingest.MetricVO2Max, Value: 50},
 	})
 	got := decode[dashboardResponse](t, serve(t, h, "GET", "/api/dashboard", "")).ThisWeek
-	want := thisWeek{Start: day, End: start.AddDate(0, 0, 6).Format(time.DateOnly), Synced: []string{day}}
+	// Stored now: complete unless today is that Monday.
+	complete := []string{day}
+	if day == time.Now().Format(time.DateOnly) {
+		complete = []string{}
+	}
+	want := thisWeek{Start: day, End: start.AddDate(0, 0, 6).Format(time.DateOnly), Synced: []string{day}, Complete: complete}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("this week %+v, want %+v", got, want)
+	}
+}
+
+func TestSyncedDays(t *testing.T) {
+	at := func(s string) time.Time {
+		v, err := time.ParseInLocation("2006-01-02 15:04", s, time.Local)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	synced, complete := syncedDays([]models.DailyMetric{
+		// Monday, resent by Tuesday's sync: complete.
+		{Date: "2026-11-30", Metric: ingest.MetricRHR, UpdatedAt: at("2026-12-01 10:00")},
+		{Date: "2026-11-30", Metric: ingest.MetricSteps, UpdatedAt: at("2026-12-01 10:00")},
+		// Tuesday, only synced during the day: partial.
+		{Date: "2026-12-01", Metric: ingest.MetricSteps, UpdatedAt: at("2026-12-01 10:00")},
+		// Wednesday, one metric written after the day ended: complete.
+		{Date: "2026-12-02", Metric: ingest.MetricRHR, UpdatedAt: at("2026-12-02 10:00")},
+		{Date: "2026-12-02", Metric: ingest.MetricSteps, UpdatedAt: at("2026-12-03 10:00")},
+	})
+	if want := []string{"2026-11-30", "2026-12-01", "2026-12-02"}; !reflect.DeepEqual(synced, want) {
+		t.Errorf("synced %v, want %v", synced, want)
+	}
+	if want := []string{"2026-11-30", "2026-12-02"}; !reflect.DeepEqual(complete, want) {
+		t.Errorf("complete %v, want %v", complete, want)
 	}
 }
 
