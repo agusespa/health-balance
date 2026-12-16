@@ -65,7 +65,10 @@
 {/if}
 
 {#if score}
-	<ScoreMeaning {score} week={data?.this_week} />
+	<ScoreMeaning
+		{score}
+		sync={data ? { lastSync: data.last_sync, latestData: data.latest_data, pending: data.week.pending } : undefined}
+	/>
 {/if}
 
 {#if data?.nutrition}

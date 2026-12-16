@@ -64,51 +64,55 @@ func (h *Handler) HandleAppHealth(w http.ResponseWriter, r *http.Request) {
 
 type weekInfo struct {
 	End string `json:"end"`
+	// Pending lists the scored week's days that no sync has reached since they
+	// ended, oldest first: until one does, the score may still change.
+	Pending []string `json:"pending"`
 }
 
-// thisWeek is the Monday–Sunday week still being collected: its range, the
-// days that have any data so far, and those of them that are complete
-// (oldest first).
-type thisWeek struct {
-	Start    string   `json:"start"`
-	End      string   `json:"end"`
-	Synced   []string `json:"synced"`
-	Complete []string `json:"complete"`
-}
-
-// syncedDays lists the dates with any data and, of those, the complete ones:
-// a day is complete once a sync arrived after it ended. Each sync resends the
-// last days, so that sync carried the whole day. Rows come ordered by date.
-func syncedDays(rows []models.DailyMetric) (synced, complete []string) {
-	synced, complete = []string{}, []string{}
+// lastSync is when the newest of rows was stored, zero when there are none.
+func lastSync(rows []models.DailyMetric) time.Time {
+	var last time.Time
 	for _, r := range rows {
-		if n := len(synced); n == 0 || synced[n-1] != r.Date {
-			synced = append(synced, r.Date)
-		}
-		if r.UpdatedAt.In(time.Local).Format(time.DateOnly) > r.Date {
-			if n := len(complete); n == 0 || complete[n-1] != r.Date {
-				complete = append(complete, r.Date)
-			}
+		if r.UpdatedAt.After(last) {
+			last = r.UpdatedAt
 		}
 	}
-	return synced, complete
+	return last
+}
+
+// unsyncedDays lists the days from start to end on or after the date of the
+// last sync. Each sync resends the last days whole, so only the days it didn't
+// outlast can still gain data.
+func unsyncedDays(last time.Time, start, end time.Time) []string {
+	since := ""
+	if !last.IsZero() {
+		since = last.In(time.Local).Format(time.DateOnly)
+	}
+	days := []string{}
+	for d := start; !d.After(end); d = d.AddDate(0, 0, 1) {
+		if s := d.Format(time.DateOnly); s >= since {
+			days = append(days, s)
+		}
+	}
+	return days
 }
 
 type dashboardResponse struct {
 	ProfileComplete bool                       `json:"profile_complete"`
 	Week            weekInfo                   `json:"week"`
-	ThisWeek        thisWeek                   `json:"this_week"`
+	LastSync        string                     `json:"last_sync"`
 	Score           *models.WeeklyScore        `json:"score"`
 	LatestData      string                     `json:"latest_data"`
 	Nutrition       *services.NutritionSummary `json:"nutrition"`
 }
 
 // HandleDashboard returns the latest completed week's score with its
-// per-metric breakdown, the newest day with any data, and nutrition over the
-// last full days (today is still being logged).
+// per-metric breakdown and the days of it not yet synced, when data last
+// arrived and the newest day it covers, and nutrition over the last full days
+// (today is still being logged).
 func (h *Handler) HandleDashboard(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
-	_, lastEnd := utils.LastWeek(now)
+	lastStart, lastEnd := utils.LastWeek(now)
 	res := dashboardResponse{Week: weekInfo{End: lastEnd.Format(time.DateOnly)}}
 
 	latest, err := h.db.GetLatestDataDate()
@@ -118,14 +122,17 @@ func (h *Handler) HandleDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	res.LatestData = latest
 
-	start, end := utils.CurrentWeek(now)
-	res.ThisWeek = thisWeek{Start: start.Format(time.DateOnly), End: end.Format(time.DateOnly)}
-	rows, err := h.db.GetDailyMetrics(res.ThisWeek.Start, res.ThisWeek.End)
+	// A sync resends the last days, so the newest one shows up among them.
+	rows, err := h.db.GetDailyMetrics(lastStart.Format(time.DateOnly), now.Format(time.DateOnly))
 	if err != nil {
-		internalError(w, "this week", err)
+		internalError(w, "last sync", err)
 		return
 	}
-	res.ThisWeek.Synced, res.ThisWeek.Complete = syncedDays(rows)
+	last := lastSync(rows)
+	if !last.IsZero() {
+		res.LastSync = last.Format(time.RFC3339)
+	}
+	res.Week.Pending = unsyncedDays(last, lastStart, lastEnd)
 
 	nutrition, err := services.GetNutritionSummary(h.db, now.AddDate(0, 0, -1))
 	if err != nil {

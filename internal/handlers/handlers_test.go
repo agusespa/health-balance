@@ -75,27 +75,22 @@ func TestDashboardWithoutProfile(t *testing.T) {
 	}
 }
 
-func TestDashboardThisWeek(t *testing.T) {
-	start, _ := utils.CurrentWeek(time.Now())
-	day := start.Format(time.DateOnly)
+func TestDashboardPending(t *testing.T) {
+	start, _ := utils.LastWeek(time.Now())
 	h := realHandler(t, nil, []models.DailyMetric{
-		{Date: day, Metric: ingest.MetricVO2Max, Value: 50},
-		{Date: day, Metric: ingest.MetricRHR, Value: 50},
-		{Date: start.AddDate(0, 0, -1).Format(time.DateOnly), Metric: ingest.MetricVO2Max, Value: 50},
+		{Date: start.Format(time.DateOnly), Metric: ingest.MetricVO2Max, Value: 50},
 	})
-	got := decode[dashboardResponse](t, serve(t, h, "GET", "/api/dashboard", "")).ThisWeek
-	// Stored now: complete unless today is that Monday.
-	complete := []string{day}
-	if day == time.Now().Format(time.DateOnly) {
-		complete = []string{}
+	// Stored now, after the scored week ended: nothing left to sync.
+	res := decode[dashboardResponse](t, serve(t, h, "GET", "/api/dashboard", ""))
+	if len(res.Week.Pending) != 0 {
+		t.Errorf("pending %v, want none", res.Week.Pending)
 	}
-	want := thisWeek{Start: day, End: start.AddDate(0, 0, 6).Format(time.DateOnly), Synced: []string{day}, Complete: complete}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("this week %+v, want %+v", got, want)
+	if synced, err := time.Parse(time.RFC3339, res.LastSync); err != nil || time.Since(synced) > time.Minute {
+		t.Errorf("last sync %q, want about now", res.LastSync)
 	}
 }
 
-func TestSyncedDays(t *testing.T) {
+func TestUnsyncedDays(t *testing.T) {
 	at := func(s string) time.Time {
 		v, err := time.ParseInLocation("2006-01-02 15:04", s, time.Local)
 		if err != nil {
@@ -103,21 +98,30 @@ func TestSyncedDays(t *testing.T) {
 		}
 		return v
 	}
-	synced, complete := syncedDays([]models.DailyMetric{
-		// Monday, resent by Tuesday's sync: complete.
-		{Date: "2026-11-30", Metric: ingest.MetricRHR, UpdatedAt: at("2026-12-01 10:00")},
-		{Date: "2026-11-30", Metric: ingest.MetricSteps, UpdatedAt: at("2026-12-01 10:00")},
-		// Tuesday, only synced during the day: partial.
-		{Date: "2026-12-01", Metric: ingest.MetricSteps, UpdatedAt: at("2026-12-01 10:00")},
-		// Wednesday, one metric written after the day ended: complete.
-		{Date: "2026-12-02", Metric: ingest.MetricRHR, UpdatedAt: at("2026-12-02 10:00")},
-		{Date: "2026-12-02", Metric: ingest.MetricSteps, UpdatedAt: at("2026-12-03 10:00")},
-	})
-	if want := []string{"2026-11-30", "2026-12-01", "2026-12-02"}; !reflect.DeepEqual(synced, want) {
-		t.Errorf("synced %v, want %v", synced, want)
-	}
-	if want := []string{"2026-11-30", "2026-12-02"}; !reflect.DeepEqual(complete, want) {
-		t.Errorf("complete %v, want %v", complete, want)
+	day := func(s string) time.Time { return at(s + " 00:00") }
+	start, end := day("2026-12-07"), day("2026-12-13")
+	for _, tc := range []struct {
+		name string
+		rows []models.DailyMetric
+		want []string
+	}{
+		{"never synced", nil, []string{"2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"}},
+		{"synced during Sunday", []models.DailyMetric{
+			{Date: "2026-12-12", UpdatedAt: at("2026-12-13 09:00")},
+			{Date: "2026-12-13", UpdatedAt: at("2026-12-13 09:00")},
+		}, []string{"2026-12-13"}},
+		{"last synced Friday", []models.DailyMetric{
+			{Date: "2026-12-11", UpdatedAt: at("2026-12-11 20:00")},
+		}, []string{"2026-12-11", "2026-12-12", "2026-12-13"}},
+		// Sunday has no rows, but Monday's sync would have carried them.
+		{"synced Monday", []models.DailyMetric{
+			{Date: "2026-12-14", UpdatedAt: at("2026-12-14 08:00")},
+			{Date: "2026-12-12", UpdatedAt: at("2026-12-12 22:00")},
+		}, []string{}},
+	} {
+		if got := unsyncedDays(lastSync(tc.rows), start, end); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 

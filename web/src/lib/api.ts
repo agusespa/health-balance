@@ -55,14 +55,14 @@ export interface Nutrition {
 
 export interface Dashboard {
 	profile_complete: boolean;
-	/** The last completed week, the one `score` is for. */
-	week: { end: string };
 	/**
-	 * The Monday–Sunday week still being collected: `synced` lists its days with
-	 * any data, `complete` those a sync reached after the day ended.
+	 * The last completed week, the one `score` is for. `pending` lists its days
+	 * no sync has reached since they ended: the score may still change.
 	 */
-	this_week: { start: string; end: string; synced: string[]; complete: string[] };
+	week: { end: string; pending: string[] };
 	score: WeeklyScore | null;
+	/** When data last arrived (RFC 3339), or "" when none has lately. */
+	last_sync: string;
 	/** Newest day with any stored value (YYYY-MM-DD), or "" when there is none. */
 	latest_data: string;
 	nutrition: Nutrition | null;

@@ -6,12 +6,10 @@ test('shows the score with markers and behaviours', async ({ page }) => {
 	await expect(page.getByTestId('score-value')).toHaveText(/^\d{3,4}$/);
 	// The dashboard scores the last finished Monday–Sunday week, and says so.
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('Last week');
-	// The week in progress shows a chip per day and how many are complete
-	// (0 on a Monday: the seed ends yesterday).
-	await expect(page.getByTestId('this-week').locator('li')).toHaveCount(7);
-	await expect(page.getByTestId('this-week-complete')).toHaveText(/^[0-7]\/7$/);
-	// The seed has data up to today.
+	// The seed was just stored and has data up to today: all synced.
 	await expect(page.getByTestId('stale-badge')).toHaveCount(0);
+	await expect(page.getByTestId('sync')).toHaveAttribute('data-state', 'ok');
+	await expect(page.getByTestId('sync')).toContainText(/Up to date · last synced today \d\d:\d\d/);
 	await expect(page.getByRole('link', { name: 'Profile', exact: true })).toBeVisible();
 
 	const markers = page.getByTestId('card-markers');
@@ -137,6 +135,7 @@ test('stale data badges the profile icon and explains on the profile page', asyn
 
 	await page.goto('/');
 	await expect(page.getByTestId('stale-badge')).toBeVisible();
+	await expect(page.getByTestId('sync')).toContainText('No new data since Jan 5, 2024 · sync to catch up');
 	await expect(page.getByTestId('stale-banner')).toHaveCount(0);
 
 	await page.getByRole('link', { name: 'Profile: no new health data' }).click();
@@ -148,4 +147,16 @@ test('the profile page says when no health data has arrived yet', async ({ page 
 	await page.route('**/api/latest-data', (route) => route.fulfill({ json: { latest_data: '' } }));
 	await page.goto('/profile');
 	await expect(page.getByTestId('stale-banner')).toContainText('No health data has arrived yet');
+});
+
+test('says which days of the scored week have not synced', async ({ page }) => {
+	await page.route('**/api/dashboard', async (route) => {
+		const res = await route.fetch();
+		const body = await res.json();
+		body.week.pending = [body.week.end];
+		await route.fulfill({ response: res, json: body });
+	});
+	await page.goto('/');
+	await expect(page.getByTestId('sync')).toHaveAttribute('data-state', 'pending');
+	await expect(page.getByTestId('sync')).toContainText('Sunday missing · sync to finalize your score');
 });

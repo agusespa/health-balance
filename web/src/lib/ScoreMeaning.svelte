@@ -1,14 +1,17 @@
 <script lang="ts">
-	import type { Dashboard, MetricScore, WeeklyScore } from '#lib/api.ts';
+	import type { MetricScore, WeeklyScore } from '#lib/api.ts';
 	import InfoTip from '#lib/InfoTip.svelte';
-	import ThisWeek from '#lib/ThisWeek.svelte';
+	import SyncStatus from '#lib/SyncStatus.svelte';
 
 	/**
 	 * The score in plain words: where it stands against the 1000 start, where
 	 * it's heading when that differs from today, and what costs the most points.
-	 * On the home page it ends with the week still being collected.
+	 * On the home page it ends with whether all the data behind it has synced.
 	 */
-	let { score, week }: { score: WeeklyScore; week?: Dashboard['this_week'] } = $props();
+	let {
+		score,
+		sync
+	}: { score: WeeklyScore; sync?: { lastSync: string; latestData: string; pending: string[] } } = $props();
 
 	const START = 1000;
 	const pts = (n: number) => Math.abs(n).toFixed(1);
@@ -61,8 +64,8 @@
 			Every metric is at its best. Keep it up.
 		{/if}
 	</p>
-	{#if week}
-		<ThisWeek {week} />
+	{#if sync}
+		<SyncStatus {...sync} />
 	{/if}
 </section>
 
