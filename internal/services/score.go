@@ -524,14 +524,18 @@ func (c curve) points(delta float64) float64 {
 }
 
 var (
-	vo2Curve      = curve{2.5, 3.5, 16, 22}
-	whtrCurve     = curve{180, 260, 10, 15}
-	rhrCurve      = curve{1.0, 1.5, 7, 10}
-	hrvCurve      = curve{0.25, 0.3, 5, 8}
-	bpSysCurve    = curve{1.0, 1.5, 5, 8}
-	bpDiaCurve    = curve{1.0, 1.5, 4, 6}
-	cardioCurve   = curve{1.0, 1.5, 4, 6}
-	sleepCurve    = curve{0.6, 0.9, 8, 12}
+	vo2Curve    = curve{2.5, 3.5, 16, 22}
+	whtrCurve   = curve{180, 260, 10, 15}
+	rhrCurve    = curve{1.0, 1.5, 7, 10}
+	hrvCurve    = curve{0.25, 0.3, 5, 8}
+	bpSysCurve  = curve{1.0, 1.5, 5, 8}
+	bpDiaCurve  = curve{1.0, 1.5, 4, 6}
+	cardioCurve = curve{1.0, 1.5, 4, 6}
+	// Sleep's loss is capped at its gain: a short week already shows in HRV
+	// and resting HR, and the cap is reached at about 6 h a night, where a
+	// larger penalty would outweigh an almost sedentary week of exercise.
+	// Falling short still costs more per point (0.9 vs 0.6).
+	sleepCurve    = curve{0.6, 0.9, 8, 8}
 	stepsCurve    = curve{1.0, 1.5, 3, 5}
 	exerciseCurve = curve{1.5, 2.5, 6, 9}
 	setsCurve     = curve{1.2, 1.5, 6, 8}
