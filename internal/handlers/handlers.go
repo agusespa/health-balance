@@ -1,5 +1,5 @@
 // Package handlers is the JSON API under /api, used by the SvelteKit app and
-// the n8n relay.
+// the n8n relay, and the read-only MCP server at /mcp.
 package handlers
 
 import (
@@ -44,6 +44,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/insights", h.HandleInsights)
 	mux.HandleFunc("POST /api/insights", h.HandleRegenerateInsight)
 	mux.HandleFunc("POST /api/ingest/health", h.HandleIngestHealth)
+	mux.Handle("/mcp", h.mcpHandler())
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, apiError{"not found"})
 	})
@@ -111,22 +112,28 @@ type dashboardResponse struct {
 // arrived and the newest day it covers, and nutrition over the last full days
 // (today is still being logged).
 func (h *Handler) HandleDashboard(w http.ResponseWriter, r *http.Request) {
-	now := time.Now()
+	res, err := h.dashboard(time.Now())
+	if err != nil {
+		internalError(w, "dashboard", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) dashboard(now time.Time) (dashboardResponse, error) {
 	lastStart, lastEnd := utils.LastWeek(now)
 	res := dashboardResponse{Week: weekInfo{End: lastEnd.Format(time.DateOnly)}}
 
 	latest, err := h.db.GetLatestDataDate()
 	if err != nil {
-		internalError(w, "latest data", err)
-		return
+		return res, fmt.Errorf("latest data: %w", err)
 	}
 	res.LatestData = latest
 
 	// A sync resends the last days, so the newest one shows up among them.
 	rows, err := h.db.GetDailyMetrics(lastStart.Format(time.DateOnly), now.Format(time.DateOnly))
 	if err != nil {
-		internalError(w, "last sync", err)
-		return
+		return res, fmt.Errorf("last sync: %w", err)
 	}
 	last := lastSync(rows)
 	if !last.IsZero() {
@@ -136,8 +143,7 @@ func (h *Handler) HandleDashboard(w http.ResponseWriter, r *http.Request) {
 
 	nutrition, err := services.GetNutritionSummary(h.db, now.AddDate(0, 0, -1))
 	if err != nil {
-		internalError(w, "nutrition", err)
-		return
+		return res, fmt.Errorf("nutrition: %w", err)
 	}
 	res.Nutrition = nutrition
 
@@ -145,15 +151,14 @@ func (h *Handler) HandleDashboard(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, services.ErrProfileRequired):
 	case err != nil:
-		internalError(w, "scores", err)
-		return
+		return res, fmt.Errorf("scores: %w", err)
 	default:
 		res.ProfileComplete = true
 		if len(scores) > 0 {
 			res.Score = &scores[len(scores)-1]
 		}
 	}
-	writeJSON(w, http.StatusOK, res)
+	return res, nil
 }
 
 // HandleLatestData returns the newest day with any stored value, or "" when
@@ -181,12 +186,17 @@ func (h *Handler) HandleScores(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	writeJSON(w, http.StatusOK, summarise(scores))
+}
+
+// summarise lists scores newest first, without the breakdown.
+func summarise(scores []models.WeeklyScore) []scoreSummary {
 	out := make([]scoreSummary, 0, len(scores))
 	for i := len(scores) - 1; i >= 0; i-- {
 		s := scores[i]
 		out = append(out, scoreSummary{s.WeekEnd, s.Score, s.Change, s.Target, s.AgingTax})
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out
 }
 
 type driverWeek struct {
@@ -210,6 +220,12 @@ func (h *Handler) HandleDrivers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	writeJSON(w, http.StatusOK, drivers(scores))
+}
+
+// drivers lists each week's metric points, oldest first, in the order of the
+// latest week's breakdown.
+func drivers(scores []models.WeeklyScore) driversResponse {
 	res := driversResponse{Metrics: []models.MetricScore{}, Weeks: make([]driverWeek, 0, len(scores))}
 	if len(scores) > 0 {
 		res.Metrics = scores[len(scores)-1].Metrics
@@ -225,7 +241,7 @@ func (h *Handler) HandleDrivers(w http.ResponseWriter, r *http.Request) {
 		}
 		res.Weeks = append(res.Weeks, driverWeek{s.WeekEnd, s.Score, points, services.AgingPoints(s.AgingTax)})
 	}
-	writeJSON(w, http.StatusOK, res)
+	return res
 }
 
 // HandleWeek returns one week's score with its per-metric breakdown.

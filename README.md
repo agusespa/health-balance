@@ -11,13 +11,14 @@ A self-hosted web app that tracks your **Biological Reserve Score**, a weekly es
 - **Trends**: 90-day and 2-year charts of the daily measures.
 - **Profile**: the weekly score history and how the score works, with Settings in its top bar.
 - **AI insights**: a summary of the latest week, written by Claude when you ask for it.
+- **MCP**: AI assistants can read your scores, daily values and insights.
 
 Open **Profile → How it works** in the app for how the score is calculated.
 
 ## Setup
 
 > [!IMPORTANT]
-> The app has no login of its own, and that includes the ingest endpoint and any future API or MCP. It must only be reachable through a Cloudflare Tunnel protected by Cloudflare Access. Never add a `ports` section to the `app` service or otherwise expose it: anything that can reach the container directly can read and change all your data.
+> The app has no login of its own, and that includes the ingest endpoint, the API and MCP. It must only be reachable through a Cloudflare Tunnel protected by Cloudflare Access. Never add a `ports` section to the `app` service or otherwise expose it: anything that can reach the container directly can read and change all your data.
 
 [docker-compose.yml](docker-compose.yml) runs the app next to `cloudflared`, which connects out to Cloudflare, so no port is opened on the server or your router.
 
@@ -107,6 +108,33 @@ Run `ghcr.io/agusespa/health-balance` (amd64 and arm64; tags `:X.Y.Z` and `:late
 Health Balance has no login of its own: Cloudflare Access is its only protection (see [Setup](#setup)). Send health data to it over the private Docker network, for example from an n8n container calling `http://health-balance:8080`, which needs no credentials. Requests that change data are refused (`403`) when a browser marks them as coming from another site, so a page you visit can't use your Access session to change your data; scripts and n8n aren't affected.
 
 A sender outside that network, such as a phone posting directly, goes through Access with a **service token**: add a policy with the **Service Auth** action that allows it, and send its `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers with every request.
+
+## MCP
+
+AI assistants can read your data through the Model Context Protocol at `/mcp` (Streamable HTTP). It is read-only:
+
+| Tool | Returns |
+| --- | --- |
+| `get_dashboard` | The latest completed week's score and breakdown, the days of it not synced yet, the last sync and the 7-day nutrition summary. |
+| `list_scores` | Every week's score, newest first. |
+| `get_week` | One week's score and per-metric breakdown, from any date in it. |
+| `get_score_drivers` | Every week's points per metric, oldest first. |
+| `get_daily_metrics` | Daily values in a range of up to 366 days, optionally for some metrics only. |
+| `get_insight` | The latest AI insight, as Markdown. |
+| `get_profile` | Birth date, sex and height. |
+
+Through the tunnel, Access stops requests before they reach the app. How a client gets through depends on where it runs.
+
+**Clients that can send headers** (MCP clients on your own machine, scripts, n8n): use the service token from [Hosting](#hosting) and send its `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers. For example, in Claude Code:
+
+```bash
+claude mcp add --transport http health-balance https://health.example.com/mcp --header "CF-Access-Client-Id: <client id>" --header "CF-Access-Client-Secret: <client secret>"
+```
+
+**Assistants that connect from their own cloud** (web and phone apps) log in with OAuth and can't send a service token. Let Cloudflare Access be the OAuth server instead:
+
+1. In Zero Trust, edit the Access application and, under **Advanced settings**, turn on **Managed OAuth**. Under **Allowed redirect URIs**, add your assistant's OAuth callback URL, or it can't register (`redirect_uri is not allowed`). For Claude, these are `https://claude.ai/api/mcp/auth_callback` and `https://claude.com/api/mcp/auth_callback`.
+2. Add `https://health.example.com/mcp` as a custom connector in your assistant, with any OAuth client fields left empty. You log in through your normal Access policy.
 
 ## Data
 
