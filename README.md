@@ -2,52 +2,59 @@
 
 # Health Balance
 
-A self-hosted web app that tracks your **Biological Reserve Score**, a weekly estimate of your long-term health reserve, from your health data and gym log. Nothing is typed in.
+A self-hosted web app that tracks your **Biological Reserve Score**, a weekly estimate of your long-term health reserve, from your health data and gym log.
 
-- **Weekly score**: starts at 1000 and moves 12% toward a target each week, after an aging tax.
-- **Markers**: VO2 max, waist-to-height, resting heart rate, HRV, blood pressure, cardio recovery.
-- **Behaviours** (4-week average): sleep, steps, exercise, gym working sets, mindfulness.
-- **Nutrition** (shown, not scored): energy balance, macros, fiber and water over the last 7 days.
+- **Weekly score**: built from health markers (such as VO2 max and blood pressure) and behaviours (such as sleep and exercise). **Profile → How it works** in the app explains it.
+- **Nutrition**: energy balance, macros, fiber and water over the last 7 days.
 - **Trends**: 90-day and 2-year charts of the daily measures.
-- **Profile**: the weekly score history and how the score works, with Settings in its top bar.
 - **AI insights**: a summary of the latest week, written by Claude when you ask for it.
-- **MCP**: AI assistants can read your scores, daily values and insights.
+- **Integrations**: an HTTP endpoint for sending health data, and read-only MCP for AI assistants.
 
-Open **Profile → How it works** in the app for how the score is calculated.
+## Hosting
 
-## Setup
+You need a server with Docker Compose and a domain on Cloudflare. The provided [`docker-compose.yml`](docker-compose.yml) runs `ghcr.io/agusespa/health-balance` next to `cloudflared`. It also joins the Docker network of a Claude Code container, used for AI insights; without one, remove the `claude` network and the `CLAUDE_*` variables from the file.
+
+1. In Cloudflare Zero Trust, create a tunnel and copy its token. Add a public hostname to it, e.g. `health.example.com`, pointing to `http://health-balance:8080`.
+2. Protect that hostname with Access, as described in [Authentication](#authentication).
+3. On the server, put `docker-compose.yml` in a folder, with a `.env` next to it:
+
+   ```dotenv
+   TUNNEL_TOKEN=<your tunnel token>
+   CLAUDE_NETWORK=<the network your Claude container is on>
+   ```
+
+4. Run `docker compose up -d`, open `https://health.example.com` on your phone, add it to your home screen and fill in your profile in **Settings**.
+
+To update, run `docker compose pull && docker compose up -d`.
+
+## Authentication
+
+Health Balance has no login of its own, and that includes its API and MCP. Cloudflare Access is what protects it:
 
 > [!IMPORTANT]
-> The app has no login of its own, and that includes the ingest endpoint, the API and MCP. It must only be reachable through a Cloudflare Tunnel protected by Cloudflare Access. Never add a `ports` section to the `app` service or otherwise expose it: anything that can reach the container directly can read and change all your data.
+> Never publish the container's port. Anything that can reach it directly can read and change your data, including other containers on the same Docker network, so only run services you trust there.
 
-[docker-compose.yml](docker-compose.yml) runs the app next to `cloudflared`, which connects out to Cloudflare, so no port is opened on the server or your router.
+- **You, in the browser**: create a self-hosted Access application covering the whole hostname, with an Allow policy for your own email address.
+- **Automations on the same Docker network** (e.g. n8n): call `http://health-balance:8080` directly. No credentials are needed.
+- **Scripts and MCP clients elsewhere**: create an Access service token, allow it with a **Service Auth** policy, and send its `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers with every request.
+- **AI assistants that log in with OAuth** (e.g. Claude on the web or phone): turn on **Managed OAuth** in the Access application's advanced settings and add the assistant's callback URL to the allowed redirect URIs. For Claude, these are `https://claude.ai/api/mcp/auth_callback` and `https://claude.com/api/mcp/auth_callback`. Then add `https://health.example.com/mcp` as a custom connector, leaving the OAuth client fields empty.
 
-1. In Cloudflare Zero Trust, go to **Networks → Tunnels**, create a tunnel and add a public hostname (e.g. `health.example.com`) with the service `http://health-balance:8080`.
-2. Add an Access application for that hostname with a policy that only allows your own email address.
-3. Next to [docker-compose.yml](docker-compose.yml), create a `.env`:
-   ```bash
-   TUNNEL_TOKEN=your_tunnel_token
-   CLAUDE_NETWORK=the_network_your_claude_container_is_on
-   ```
-4. Run `docker compose up -d`.
-5. Open `https://health.example.com`, log in through Access, add it to your Home Screen, and fill in your profile in **Settings**.
-
-Other containers on the same Docker network can reach `http://health-balance:8080` without going through Access, so only run services you trust there.
+## Configuration
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `TUNNEL_TOKEN` | | Cloudflare Tunnel token (docker-compose.yml). |
-| `CLAUDE_NETWORK` | | Docker network of the Claude Code container (docker-compose.yml). |
-| `CLAUDE_RUN_URL` | `http://claude:8080/run` in compose | Claude Code container endpoint; enables AI insights without an API key. |
-| `CLAUDE_RUN_MODEL` | `sonnet` | Claude Code model alias for insights. |
-| `ANTHROPIC_API_KEY` | | Alternative to `CLAUDE_RUN_URL`: insights via the Messages API. |
-| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | Model when using `ANTHROPIC_API_KEY`. |
-| `DB_PATH` | `./data/health.db` | Database file. |
+| `CLAUDE_RUN_URL` | `http://claude:8080/run` in compose | Claude Code container used for AI insights. |
+| `CLAUDE_RUN_MODEL` | `sonnet` | Its model. |
+| `ANTHROPIC_API_KEY` | unset | Alternative to `CLAUDE_RUN_URL`: insights through the Claude API. |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | Model used with the API key. |
+| `DB_PATH` | `/app/data/health.db` | Database file. |
 | `PORT` | `8080` | Listen port. |
+
+With AI insights on, your profile, scores and daily values are sent to Claude.
 
 ## Sending health data
 
-Post your samples once a day. Send the last 7 days each time; days already stored are overwritten.
+Post the last 7 days once a day, for example from an iPhone Shortcut through n8n. Days already stored are overwritten.
 
 ```
 POST /api/ingest/health
@@ -56,7 +63,7 @@ Content-Type: application/json
 {"rows": "KEY;value;unit;start;end;source\n…"}
 ```
 
-One sample per line, up to 5 MB per request. `start` and `end` are ISO 8601 with a UTC offset, and a sample counts toward the date it starts on. Decimal commas are accepted. Every line counts as sent; the source is stored as information only, so de-duplicate before sending (a Shortcut that groups by day gets totals Health has already de-duplicated).
+Send one sample per line, with ISO 8601 times including the UTC offset. Remove duplicates first: every line counts.
 
 | KEY | Measure | Units | Daily value |
 | --- | --- | --- | --- |
@@ -82,68 +89,24 @@ One sample per line, up to 5 MB per request. `start` and `end` are ISO 8601 with
 | `ACTIVE` | Active energy burned | kcal, Cal, kJ | sum* |
 | `RESTING` | Resting energy burned | kcal, Cal, kJ | sum* |
 
-\* The sum of every line for that day.
+\* The sum of every line for that day. The oldest day in each request is skipped for summed and averaged measures, since it's usually incomplete.
 
-† Food diary keys: when a request contains the key, every day from the key's first sample to the request's last day without any sample for it is deleted, so a day emptied in the diary is emptied here too. A daily total of 0 (what grouping by day sends for an empty day) counts as no sample. A request without the key leaves it alone.
+† Days without a sample are cleared when the request contains the key, so entries deleted from your food diary are deleted here too.
 
-- `SLEEP`: the value is the stage (`inbed`, `asleep`, `core`, `deep`, `rem`, `awake`). A night counts toward the day you wake up; naps are ignored.
-- `MIND`: the value is ignored.
-- Summed and averaged metrics skip the oldest day of each request, which is usually incomplete. Keys sent over a shorter window than the rest should start at midnight, so their first day is complete. `SLEEP` also skips the night its earliest sample falls on, since a window starting at midnight cuts it in half.
-- The response reports how many day values were stored, and up to 10 rejected lines with the reason.
+`SLEEP` takes the stage as its value (`inbed`, `asleep`, `core`, `deep`, `rem` or `awake`) and counts toward the day you wake up.
 
-### History
-
-Older days can be posted the same way, in batches that overlap by one day. To load an Apple Health export instead, copy `export.xml` into `./data` and run:
+To load older data, copy an Apple Health `export.xml` into `./data` and run:
 
 ```bash
 docker exec health-balance ./backfill-health -export /app/data/export.xml -db /app/data/health.db
 ```
 
-The export holds every device's raw samples, so the import first keeps one source per day for totals (the one with the highest total) and per night for sleep (the Watch when it recorded stages). Options: `-from YYYY-MM-DD` (default `2021-10-01`), `-tz` (time zone for untagged records, default `Europe/Stockholm`), `-dry-run`.
+## Backups
 
-## Hosting
-
-Run `ghcr.io/agusespa/health-balance` (amd64 and arm64; tags `:X.Y.Z` and `:latest`).
-
-Health Balance has no login of its own: Cloudflare Access is its only protection (see [Setup](#setup)). Send health data to it over the private Docker network, for example from an n8n container calling `http://health-balance:8080`, which needs no credentials. Requests that change data are refused (`403`) when a browser marks them as coming from another site, so a page you visit can't use your Access session to change your data; scripts and n8n aren't affected.
-
-A sender outside that network, such as a phone posting directly, goes through Access with a **service token**: add a policy with the **Service Auth** action that allows it, and send its `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers with every request.
-
-## MCP
-
-AI assistants can read your data through the Model Context Protocol at `/mcp` (Streamable HTTP). It is read-only:
-
-| Tool | Returns |
-| --- | --- |
-| `get_dashboard` | The latest completed week's score and breakdown, the days of it not synced yet, the last sync and the 7-day nutrition summary. |
-| `list_scores` | Every week's score, newest first. |
-| `get_week` | One week's score and per-metric breakdown, from any date in it. |
-| `get_score_drivers` | Every week's points per metric, oldest first. |
-| `get_daily_metrics` | Daily values in a range of up to 366 days, optionally for some metrics only. |
-| `get_insight` | The latest AI insight, as Markdown. |
-| `get_profile` | Birth date, sex and height. |
-
-Through the tunnel, Access stops requests before they reach the app. How a client gets through depends on where it runs.
-
-**Clients that can send headers** (MCP clients on your own machine, scripts, n8n): use the service token from [Hosting](#hosting) and send its `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers. For example, in Claude Code:
-
-```bash
-claude mcp add --transport http health-balance https://health.example.com/mcp --header "CF-Access-Client-Id: <client id>" --header "CF-Access-Client-Secret: <client secret>"
-```
-
-**Assistants that connect from their own cloud** (web and phone apps) log in with OAuth and can't send a service token. Let Cloudflare Access be the OAuth server instead:
-
-1. In Zero Trust, edit the Access application and, under **Advanced settings**, turn on **Managed OAuth**. Under **Allowed redirect URIs**, add your assistant's OAuth callback URL, or it can't register (`redirect_uri is not allowed`). For Claude, these are `https://claude.ai/api/mcp/auth_callback` and `https://claude.com/api/mcp/auth_callback`.
-2. Add `https://health.example.com/mcp` as a custom connector in your assistant, with any OAuth client fields left empty. You log in through your normal Access policy.
-
-## Data
-
-Everything lives in `./data/health.db` (SQLite, WAL mode). With AI insights on, your profile, scores and daily values are sent to Claude.
-
-Back up while running:
+Everything is in `./data/health.db` (SQLite). Back it up with `sqlite3` rather than by copying the file, which can miss recent changes:
 
 ```bash
 sqlite3 ./data/health.db ".backup '/path/to/backup.db'"
 ```
 
-To restore, stop the app, copy the backup over `./data/health.db`, and start it again.
+To restore, stop the app, delete `health.db-wal` and `health.db-shm`, copy the backup over `health.db` and start the app again.

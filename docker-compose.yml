@@ -1,6 +1,6 @@
 # The app has no login of its own, and that includes the ingest endpoint. It
 # must only be reachable through a Cloudflare Tunnel protected by Cloudflare
-# Access (see README, "Setup"), so it publishes no port: cloudflared reaches it
+# Access (see README, "Authentication"), so it publishes no port: cloudflared reaches it
 # over this compose network. Never add a "ports" section to app.
 services:
   app:
