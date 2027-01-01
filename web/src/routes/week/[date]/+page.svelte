@@ -1,17 +1,18 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { api, type WeeklyScore } from '#lib/api.ts';
+	import { api, last, type WeeklyScore } from '#lib/api.ts';
+	import { goBack } from '#lib/navigation.ts';
 	import MetricCards from '#lib/MetricCards.svelte';
 	import ScoreHeader from '#lib/ScoreHeader.svelte';
 	import ScoreMeaning from '#lib/ScoreMeaning.svelte';
 	import { weekRange } from '#lib/format.ts';
 
-	let week = $state<WeeklyScore | null>(null);
+	let week = $state<WeeklyScore | null>(last.week(page.params.date ?? '') ?? null);
 	let error = $state('');
 
 	$effect(() => {
 		const date = page.params.date ?? '';
-		week = null;
+		week = last.week(date) ?? null;
 		error = '';
 		api.week(date).then(
 			(w) => (week = w),
@@ -22,7 +23,7 @@
 
 <ScoreHeader eyebrow="Week" title={weekRange(page.params.date ?? '')} score={week} loading={!week && !error} {error} deltaLabel="vs prior week">
 	{#snippet actions()}
-		<a href="/profile" aria-label="Back" class="icon-btn">
+		<a href="/profile" aria-label="Back" class="icon-btn" onclick={goBack}>
 			<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
 				<path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
 			</svg>

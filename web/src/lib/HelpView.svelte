@@ -25,7 +25,7 @@
 	<h2>Markers</h2>
 	<p class="muted">
 		Slow-changing measures you don't take every week. When a week has no new reading, the last one is reused for a
-		while, then fades (see <a href="#missing-data">missing data</a>).
+		while, then fades (see <a href="#missing-data" data-sveltekit-replacestate>missing data</a>).
 	</p>
 	<ul>
 		<li><strong>VO2 max</strong> vs the typical value for your age and sex (up to +16 / −22).</li>

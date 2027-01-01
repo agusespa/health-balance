@@ -1,9 +1,10 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { goBack } from '#lib/navigation.ts';
 
 	/**
-	 * The coloured, sticky top of the pages below the home page: a Back link,
-	 * the title and optional actions. It reaches up under the iOS status bar
+	 * The coloured, sticky top of the pages below the home page: a Back link
+	 * (`back` is where it goes when there is no screen to go back to), the title and optional actions. It reaches up under the iOS status bar
 	 * (which blurs whatever is behind it) and keeps its controls a safe
 	 * distance below it.
 	 */
@@ -18,7 +19,7 @@
 <header class="appbar band" class:raised>
 	<div class="inner">
 		<div class="lead">
-			<a class="back" href={back}>
+			<a class="back" href={back} onclick={goBack}>
 				<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
 					<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
 				</svg>

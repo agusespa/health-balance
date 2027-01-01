@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, type Drivers } from '#lib/api.ts';
+	import { api, last as lastAnswer, type Drivers } from '#lib/api.ts';
 	import LineChart from '#lib/LineChart.svelte';
 	import MetricRow from '#lib/MetricRow.svelte';
 	import PointsBars from '#lib/PointsBars.svelte';
@@ -14,7 +14,7 @@
 	 * Raw health values are left to the health app; this page shows only what
 	 * the score adds on top.
 	 */
-	let data = $state<Drivers | null>(null);
+	let data = $state<Drivers | null>(lastAnswer.drivers() ?? null);
 	let error = $state('');
 
 	const ranges = [

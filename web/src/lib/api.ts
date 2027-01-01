@@ -102,6 +102,12 @@ export class ApiError extends Error {
 export const sessionExpired = writable(false);
 
 /**
+ * The last answer for each path, kept while the app is open: a screen shows it at once when you come
+ * back, filled and where it was scrolled to, while it asks the server again.
+ */
+const answers = new Map<string, unknown>();
+
+/**
  * redirect is manual: an expired Access session answers with a redirect to the login page, which
  * fetch can't follow cross-origin.
  */
@@ -121,6 +127,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 	const text = await res.text();
 	const data = text ? JSON.parse(text) : null;
 	if (!res.ok) throw new ApiError(res.status, data?.error ?? res.statusText);
+	// A write answers with what its path now holds, just like a read.
+	answers.set(path, data);
 	return data as T;
 }
 
@@ -134,4 +142,14 @@ export const api = {
 	saveProfile: (p: Profile) => request<Profile>('PUT', '/api/profile', p),
 	insights: () => request<Insight | null>('GET', '/api/insights'),
 	regenerateInsight: () => request<Insight>('POST', '/api/insights')
+};
+
+/** What each call last answered, or undefined when it hasn't yet. Not for forms, which would edit old values. */
+export const last = {
+	dashboard: () => answers.get('/api/dashboard') as Dashboard | undefined,
+	latestData: () => answers.get('/api/latest-data') as { latest_data: string } | undefined,
+	scores: () => answers.get('/api/scores') as ScoreSummary[] | undefined,
+	week: (date: string) => answers.get(`/api/weeks/${date}`) as WeeklyScore | undefined,
+	drivers: () => answers.get('/api/drivers') as Drivers | undefined,
+	insights: () => answers.get('/api/insights') as Insight | null | undefined
 };

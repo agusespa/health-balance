@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api } from '#lib/api.ts';
+	import { api, last } from '#lib/api.ts';
 	import { noNewData, shortDate } from '#lib/format.ts';
 	import HelpView from '#lib/HelpView.svelte';
 	import TopBar from '#lib/TopBar.svelte';
@@ -17,7 +17,7 @@
 	const view = $derived(page.url.searchParams.get('view') === 'help' ? 'help' : 'history');
 
 	// null until known; a failed check shows nothing rather than a false alarm.
-	let latest = $state<string | null>(null);
+	let latest = $state<string | null>(last.latestData()?.latest_data ?? null);
 	onMount(() => {
 		api.latestData().then(
 			(r) => (latest = r.latest_data),

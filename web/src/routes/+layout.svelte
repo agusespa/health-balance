@@ -2,13 +2,16 @@
 	import '@fontsource-variable/geist';
 	import '@fontsource-variable/geist-mono';
 	import '../app.css';
-	import { replaceState } from '$app/navigation';
+	import { afterNavigate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { sessionExpired } from '#lib/api.ts';
+	import { trackNavigation } from '#lib/navigation.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	afterNavigate(trackNavigation);
 
 	onMount(() => {
 		// Back from the Access login: drop the marker that let the launch skip the cached shell.

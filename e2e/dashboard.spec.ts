@@ -79,8 +79,9 @@ test('profile switches to help and opens settings', async ({ page }) => {
 
 	await page.getByRole('link', { name: 'Settings' }).click();
 	await expect(page.getByTestId('profile-form')).toBeVisible();
+	// Back to the same tab.
 	await page.getByRole('link', { name: 'Back' }).click();
-	await expect(page).toHaveURL(/\/profile$/);
+	await expect(page).toHaveURL(/\/profile\?view=help$/);
 });
 
 test('a client-side route loads directly', async ({ page }) => {

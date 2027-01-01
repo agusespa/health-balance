@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, type Insight } from '#lib/api.ts';
+	import { api, last, type Insight } from '#lib/api.ts';
 	import TopBar from '#lib/TopBar.svelte';
 	import { shortDate } from '#lib/format.ts';
 
 	// Insights are written only when asked for: each one is a Claude run.
-	let insight = $state<Insight | null | undefined>(undefined);
+	let insight = $state<Insight | null | undefined>(last.insights());
 	let error = $state('');
 	let writing = $state(false);
 

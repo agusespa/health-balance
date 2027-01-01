@@ -33,15 +33,16 @@
 	let expandedH = $state(0);
 	let row = $state<HTMLElement>();
 
-	// The expanded height is measured while nothing is collapsed.
+	// The expanded height is measured while nothing is collapsed: at the top of the page, or before the
+	// first measurement when going back to a page that was scrolled.
 	$effect(() => {
-		if (y <= 0 && innerH) expandedH = innerH;
+		if (innerH && (y <= 0 || !expandedH)) expandedH = innerH;
 	});
 
 	// Collapsed, the header is just the bar row (plus a little padding).
 	const collapsedH = $derived(row ? row.offsetTop + row.offsetHeight + 8 : 0);
 	const distance = $derived(Math.max(1, expandedH - collapsedH));
-	const p = $derived(Math.min(1, Math.max(0, y / distance)));
+	const p = $derived(expandedH ? Math.min(1, Math.max(0, y / distance)) : 0);
 </script>
 
 <svelte:window bind:scrollY={y} />

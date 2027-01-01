@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, type ScoreSummary } from '#lib/api.ts';
+	import { api, last, type ScoreSummary } from '#lib/api.ts';
 	import { shortDate, signed } from '#lib/format.ts';
 
-	let history = $state<ScoreSummary[] | null>(null);
+	let history = $state<ScoreSummary[] | null>(last.scores() ?? null);
 	let error = $state('');
 
 	onMount(async () => {

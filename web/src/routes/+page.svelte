@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, type Dashboard } from '#lib/api.ts';
+	import { api, last, type Dashboard } from '#lib/api.ts';
 	import MetricCards from '#lib/MetricCards.svelte';
 	import NutritionCard from '#lib/NutritionCard.svelte';
 	import PullToRefresh from '#lib/PullToRefresh.svelte';
@@ -8,7 +8,7 @@
 	import ScoreMeaning from '#lib/ScoreMeaning.svelte';
 	import { noNewData, weekRange } from '#lib/format.ts';
 
-	let data = $state<Dashboard | null>(null);
+	let data = $state<Dashboard | null>(last.dashboard() ?? null);
 	let error = $state('');
 
 	async function load() {
