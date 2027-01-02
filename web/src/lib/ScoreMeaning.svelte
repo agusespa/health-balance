@@ -7,8 +7,8 @@
 
 	/**
 	 * Where the score stands against the 1000 start and where it's heading, then
-	 * the highlights as tiles, each led by one figure and shown only when there
-	 * is something to say.
+	 * the highlights as tiles, each led by one figure. Highlights with nothing to
+	 * say leave their spot to the metrics with the most points still to gain.
 	 * On the home page it also says what to measure again, and ends with whether
 	 * all the data behind the score has synced.
 	 */
@@ -22,6 +22,7 @@
 	const NOTABLE = 1;
 	/** Weeks at the same points before it's worth saying so. */
 	const STREAK = 3;
+	const TILES = 4;
 
 	const standing = $derived.by(() => {
 		const d = score.score - START;
@@ -55,7 +56,6 @@
 
 	const drag = $derived(top(scored, (m) => -m.points, 0.05));
 	const room = (m: MetricScore) => m.max_points - m.points;
-	const grow = $derived(drag ? undefined : top(scored, room, 0.05));
 
 	const strongest = $derived(top(current, (m) => m.points, 0.05));
 
@@ -85,8 +85,6 @@
 			const weeks = drag.weeks_at_points ?? 0;
 			const streak = weeks >= STREAK ? [`same for ${weeks} weeks`] : [];
 			out.push({ key: 'drag', title: 'Holding you back', metric: drag, figure: signed(drag.points), unit: 'pts', tone: 'neg', notes: [`${drag.value_text} vs ${drag.reference_text}`, ...streak] });
-		} else if (grow) {
-			out.push({ key: 'grow', title: 'Room to grow', metric: grow, figure: signed(room(grow)), unit: 'pts', tone: '', notes: ['still to gain'] });
 		}
 		if (strongest) {
 			out.push({ key: 'strongest', title: 'Strongest', metric: strongest, figure: signed(strongest.points), unit: 'pts', tone: 'pos', notes: [`${strongest.value_text} vs ${strongest.reference_text}`] });
@@ -94,6 +92,15 @@
 		if (remeasure) {
 			const { weeks_old = 0, measured_points = 0, points } = remeasure;
 			out.push({ key: 'remeasure', title: 'Worth measuring', metric: remeasure, figure: `${weeks_old}`, unit: 'weeks old', tone: 'due', notes: [`${signed(measured_points)} faded to ${signed(points)}`] });
+		}
+		const shown = out.map((t) => t.metric);
+		const grow = scored
+			.filter((m) => !shown.includes(m) && room(m) >= 0.05)
+			.sort((a, b) => room(b) - room(a))
+			.slice(0, TILES - out.length);
+		for (const m of grow) {
+			const reading = m.status === 'imputed' ? `${m.weeks_old} weeks old` : `${m.value_text} vs ${m.reference_text}`;
+			out.push({ key: `grow-${m.metric}`, title: 'Room to grow', metric: m, figure: signed(room(m)), unit: 'pts', tone: '', notes: ['still to gain', reading] });
 		}
 		return out;
 	});

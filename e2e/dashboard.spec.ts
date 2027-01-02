@@ -30,7 +30,8 @@ test('explains the score in plain words', async ({ page }) => {
 
 test('highlights what changed, what costs points and what to measure again', async ({ page }) => {
 	// The seed has no fixed story, so give every metric 0 points except these.
-	const points: Record<string, object> = {
+	let points: Record<string, object> = {
+		vo2_max: { points: -7.4, value_text: '39.9', reference_text: '42.0 for your age' },
 		rhr: { points: 2.1, points_4w_ago: -3 },
 		hrv: { points: 3.2, points_4w_ago: -0.6 },
 		steps: { points: 2.3, points_4w_ago: 0.6 },
@@ -72,11 +73,25 @@ test('highlights what changed, what costs points and what to measure again', asy
 		/Worth measuring\s*Blood pressure\s*25\s*weeks old\s*\+5\.4 faded to \+0\.4/
 	]);
 
-	// A past week can't be measured again.
+	// A past week can't be measured again, so what has most left to gain fills in.
 	await page.goto('/profile');
 	await page.locator('ul a[href^="/week/"]').nth(1).click();
 	await expect(card.getByTestId('meaning-improving')).toBeVisible();
 	await expect(card.getByTestId('meaning-remeasure')).toHaveCount(0);
+	await expect(card.getByRole('listitem')).toHaveCount(4);
+	await expect(card.getByRole('listitem').last()).toHaveText(
+		/Room to grow\s*VO2 max\s*\+23\.4\s*pts\s*still to gain\s*39\.9 vs 42\.0 for your age/
+	);
+
+	// Nothing improving and nothing to measure again leaves two spots to fill.
+	points = { whtr: { points: 9 }, sleep_score: { points: -8 } };
+	await page.goto('/');
+	await expect(card.getByRole('listitem')).toHaveText([
+		/Holding you back\s*Sleep score/,
+		/Strongest\s*Waist \/ height/,
+		/Room to grow\s*VO2 max\s*\+16\.0/,
+		/Room to grow\s*Blood pressure\s*\+9\.0/
+	]);
 });
 
 test('opens score history and a week from the profile', async ({ page }) => {
