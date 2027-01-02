@@ -1,21 +1,22 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { api, last as lastAnswer, type Drivers } from '#lib/api.ts';
+	import { api } from '#lib/api.ts';
 	import LineChart from '#lib/LineChart.svelte';
 	import MetricRow from '#lib/MetricRow.svelte';
 	import PointsBars from '#lib/PointsBars.svelte';
 	import PointsSection from '#lib/PointsSection.svelte';
 	import PullToRefresh from '#lib/PullToRefresh.svelte';
+	import Segmented from '#lib/Segmented.svelte';
 	import TopBar from '#lib/TopBar.svelte';
 	import { shortDate, signed } from '#lib/format.ts';
+	import { useResource } from '#lib/resource.svelte.ts';
 
 	/**
 	 * The score over time and what drove it: each metric's points week by week.
 	 * Raw health values are left to the health app; this page shows only what
 	 * the score adds on top.
 	 */
-	let data = $state<Drivers | null>(lastAnswer.drivers() ?? null);
-	let error = $state('');
+	const resource = useResource(api.drivers);
+	const data = $derived(resource.data);
 
 	const ranges = [
 		{ value: 13, label: '3M', words: 'over the last 3 months' },
@@ -24,17 +25,6 @@
 		{ value: 0, label: 'All', words: '' }
 	] as const;
 	let range = $state<number>(26);
-
-	async function load() {
-		try {
-			data = await api.drivers();
-			error = '';
-		} catch (e) {
-			error = (e as Error).message;
-		}
-	}
-
-	onMount(load);
 
 	const weeks = $derived(data ? (range ? data.weeks.slice(-range) : data.weeks) : []);
 	const first = $derived(weeks[0]);
@@ -58,20 +48,16 @@
 	const levelsOff = $derived(Math.round(1000 + total - aging));
 </script>
 
-<PullToRefresh onrefresh={load} />
+<PullToRefresh onrefresh={resource.load} />
 
 <TopBar title="Trends" />
 
-<div class="segmented ranges" role="tablist" aria-label="Period">
-	{#each ranges as r (r.value)}
-		<button type="button" role="tab" aria-selected={range === r.value} class:active={range === r.value} onclick={() => (range = r.value)}>
-			{r.label}
-		</button>
-	{/each}
+<div class="ranges">
+	<Segmented label="Period" options={ranges} value={range} onchange={(v) => (range = v)} />
 </div>
 
-{#if error}
-	<p class="error">{error}</p>
+{#if resource.error}
+	<p class="error">{resource.error}</p>
 {:else if !data}
 	<p class="muted">Loading…</p>
 {:else if !first || !last}
@@ -108,7 +94,6 @@
 
 <style>
 	.ranges {
-		grid-template-columns: repeat(4, 1fr);
 		margin: 0 0 1.25rem;
 	}
 	.summary {

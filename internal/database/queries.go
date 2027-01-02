@@ -3,6 +3,7 @@ package database
 import (
 	"database/sql"
 	"errors"
+	"time"
 
 	"health-balance/internal/models"
 )
@@ -13,9 +14,9 @@ type Querier interface {
 	SaveIngest(run models.IngestRun, values []models.DailyMetric, clear []models.DayMetric) (int64, error)
 	GetDailyMetrics(from, to string, metrics ...string) ([]models.DailyMetric, error)
 	GetLatestDataDate() (string, error)
+	GetLastSync() (time.Time, error)
 	SaveInsight(in models.Insight) error
 	GetLatestInsight() (*models.Insight, error)
-	Close() error
 }
 
 func (db *DB) GetUserProfile() (*models.UserProfile, error) {

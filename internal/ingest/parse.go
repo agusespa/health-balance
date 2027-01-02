@@ -5,7 +5,7 @@
 //	KEY;value;unit;start;end;source
 //
 // with ISO 8601 dates that carry their UTC offset. Parse reads those lines into
-// Samples; Aggregate reduces Samples to DailyValues. Every sample counts as
+// Samples; Aggregate reduces Samples to daily values. Every sample counts as
 // sent: nothing is filtered or preferred by source. The Apple Health export
 // backfill builds Samples directly and shares Aggregate (it removes duplicate
 // sources from the raw export first).

@@ -132,12 +132,11 @@ func (h *Handler) newMCPServer(now func() time.Time) *mcp.Server {
 		if err != nil {
 			return nil, models.WeeklyScore{}, err
 		}
-		for _, s := range scores {
-			if s.WeekEnd == end {
-				return nil, s, nil
-			}
+		week := findWeek(scores, end)
+		if week == nil {
+			return nil, models.WeeklyScore{}, fmt.Errorf("no score for the week ending %s", end)
 		}
-		return nil, models.WeeklyScore{}, fmt.Errorf("no score for the week ending %s", end)
+		return nil, *week, nil
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -172,9 +171,6 @@ func (h *Handler) newMCPServer(now func() time.Time) *mcp.Server {
 		rows, err := h.db.GetDailyMetrics(in.From, in.To, in.Metrics...)
 		if err != nil {
 			return nil, dailyList{}, mcpError("daily metrics", err)
-		}
-		if rows == nil {
-			rows = []models.DailyMetric{}
 		}
 		return nil, dailyList{Values: rows}, nil
 	})

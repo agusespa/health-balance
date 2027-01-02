@@ -67,7 +67,7 @@ export interface Dashboard {
 	 */
 	week: { end: string; pending: string[] };
 	score: WeeklyScore | null;
-	/** When data last arrived (RFC 3339), or "" when none has lately. */
+	/** When data last arrived (RFC 3339), or "" for never. */
 	last_sync: string;
 	/** Newest day with any stored value (YYYY-MM-DD), or "" when there is none. */
 	latest_data: string;
@@ -138,24 +138,27 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 	return data as T;
 }
 
-export const api = {
-	dashboard: () => request<Dashboard>('GET', '/api/dashboard'),
-	latestData: () => request<{ latest_data: string }>('GET', '/api/latest-data'),
-	scores: () => request<ScoreSummary[]>('GET', '/api/scores'),
-	week: (date: string) => request<WeeklyScore>('GET', `/api/weeks/${date}`),
-	drivers: () => request<Drivers>('GET', '/api/drivers'),
-	profile: () => request<Profile>('GET', '/api/profile'),
-	saveProfile: (p: Profile) => request<Profile>('PUT', '/api/profile', p),
-	insights: () => request<Insight | null>('GET', '/api/insights'),
-	regenerateInsight: () => request<Insight>('POST', '/api/insights')
-};
+/** What one path holds, asked for again each time it's needed. */
+export interface Resource<T> {
+	get: () => Promise<T>;
+	/** The last answer, or undefined when there is none yet. Not for forms, which would edit old values. */
+	last: () => T | undefined;
+}
 
-/** What each call last answered, or undefined when it hasn't yet. Not for forms, which would edit old values. */
-export const last = {
-	dashboard: () => answers.get('/api/dashboard') as Dashboard | undefined,
-	latestData: () => answers.get('/api/latest-data') as { latest_data: string } | undefined,
-	scores: () => answers.get('/api/scores') as ScoreSummary[] | undefined,
-	week: (date: string) => answers.get(`/api/weeks/${date}`) as WeeklyScore | undefined,
-	drivers: () => answers.get('/api/drivers') as Drivers | undefined,
-	insights: () => answers.get('/api/insights') as Insight | null | undefined
+function resource<T>(path: string): Resource<T> {
+	return {
+		get: () => request<T>('GET', path),
+		last: () => answers.get(path) as T | undefined
+	};
+}
+
+export const api = {
+	dashboard: resource<Dashboard>('/api/dashboard'),
+	scores: resource<ScoreSummary[]>('/api/scores'),
+	week: (date: string) => resource<WeeklyScore>(`/api/weeks/${date}`),
+	drivers: resource<Drivers>('/api/drivers'),
+	profile: resource<Profile>('/api/profile'),
+	saveProfile: (p: Profile) => request<Profile>('PUT', '/api/profile', p),
+	insights: resource<Insight | null>('/api/insights'),
+	regenerateInsight: () => request<Insight>('POST', '/api/insights')
 };

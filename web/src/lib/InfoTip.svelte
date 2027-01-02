@@ -184,10 +184,7 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.info-dialog,
-		.info-dialog:focus {
-		outline: none;
-	}
-	.info-dialog::backdrop {
+		.info-dialog::backdrop {
 			animation: none;
 		}
 	}

@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { version } from '$app/env';
 	import { api, type Profile } from '#lib/api.ts';
+	import Segmented from '#lib/Segmented.svelte';
 	import TopBar from '#lib/TopBar.svelte';
 	import { getTheme, setTheme, type ThemePref } from '#lib/theme.ts';
 
@@ -37,7 +38,7 @@
 	onMount(async () => {
 		theme = getTheme();
 		try {
-			profile = await api.profile();
+			profile = await api.profile.get();
 		} catch (e) {
 			profileError = (e as Error).message;
 		}
@@ -83,12 +84,8 @@
 <section class="card" data-testid="appearance">
 	<h2>Appearance</h2>
 	<p class="muted lede">System follows your device's light or dark setting.</p>
-	<div class="segmented" role="radiogroup" aria-label="Appearance">
-		{#each themes as t (t.value)}
-			<button type="button" role="radio" aria-checked={theme === t.value} class:active={theme === t.value} onclick={() => chooseTheme(t.value)}>
-				{t.label}
-			</button>
-		{/each}
+	<div class="themes">
+		<Segmented kind="radios" label="Appearance" options={themes} value={theme} onchange={chooseTheme} />
 	</div>
 </section>
 
@@ -101,6 +98,9 @@
 		font-size: 0.88rem;
 		line-height: 1.45;
 		margin: 0.35rem 0 0.4rem;
+	}
+	.themes {
+		margin-top: 0.9rem;
 	}
 	.version {
 		font-size: 0.8rem;

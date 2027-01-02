@@ -34,11 +34,9 @@ func New(db database.Querier, insights services.InsightWriter) *Handler {
 func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /health", h.HandleAppHealth)
 	mux.HandleFunc("GET /api/dashboard", h.HandleDashboard)
-	mux.HandleFunc("GET /api/latest-data", h.HandleLatestData)
 	mux.HandleFunc("GET /api/scores", h.HandleScores)
 	mux.HandleFunc("GET /api/drivers", h.HandleDrivers)
 	mux.HandleFunc("GET /api/weeks/{date}", h.HandleWeek)
-	mux.HandleFunc("GET /api/daily", h.HandleDaily)
 	mux.HandleFunc("GET /api/profile", h.HandleGetProfile)
 	mux.HandleFunc("PUT /api/profile", h.HandlePutProfile)
 	mux.HandleFunc("GET /api/insights", h.HandleInsights)
@@ -68,17 +66,6 @@ type weekInfo struct {
 	// Pending lists the scored week's days that no sync has reached since they
 	// ended, oldest first: until one does, the score may still change.
 	Pending []string `json:"pending"`
-}
-
-// lastSync is when the newest of rows was stored, zero when there are none.
-func lastSync(rows []models.DailyMetric) time.Time {
-	var last time.Time
-	for _, r := range rows {
-		if r.UpdatedAt.After(last) {
-			last = r.UpdatedAt
-		}
-	}
-	return last
 }
 
 // unsyncedDays lists the days from start to end on or after the date of the
@@ -130,12 +117,10 @@ func (h *Handler) dashboard(now time.Time) (dashboardResponse, error) {
 	}
 	res.LatestData = latest
 
-	// A sync resends the last days, so the newest one shows up among them.
-	rows, err := h.db.GetDailyMetrics(lastStart.Format(time.DateOnly), now.Format(time.DateOnly))
+	last, err := h.db.GetLastSync()
 	if err != nil {
 		return res, fmt.Errorf("last sync: %w", err)
 	}
-	last := lastSync(rows)
 	if !last.IsZero() {
 		res.LastSync = last.Format(time.RFC3339)
 	}
@@ -159,17 +144,6 @@ func (h *Handler) dashboard(now time.Time) (dashboardResponse, error) {
 		}
 	}
 	return res, nil
-}
-
-// HandleLatestData returns the newest day with any stored value, or "" when
-// there is none, for pages that only need to know whether data is arriving.
-func (h *Handler) HandleLatestData(w http.ResponseWriter, r *http.Request) {
-	latest, err := h.db.GetLatestDataDate()
-	if err != nil {
-		internalError(w, "latest data", err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"latest_data": latest})
 }
 
 type scoreSummary struct {
@@ -255,13 +229,22 @@ func (h *Handler) HandleWeek(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	for _, s := range scores {
-		if s.WeekEnd == date {
-			writeJSON(w, http.StatusOK, s)
-			return
+	week := findWeek(scores, date)
+	if week == nil {
+		writeJSON(w, http.StatusNotFound, apiError{"no score for that week"})
+		return
+	}
+	writeJSON(w, http.StatusOK, week)
+}
+
+// findWeek returns the score of the week ending on end, or nil.
+func findWeek(scores []models.WeeklyScore, end string) *models.WeeklyScore {
+	for i := range scores {
+		if scores[i].WeekEnd == end {
+			return &scores[i]
 		}
 	}
-	writeJSON(w, http.StatusNotFound, apiError{"no score for that week"})
+	return nil
 }
 
 func (h *Handler) weeklyScores(w http.ResponseWriter) ([]models.WeeklyScore, bool) {
@@ -275,30 +258,6 @@ func (h *Handler) weeklyScores(w http.ResponseWriter) ([]models.WeeklyScore, boo
 		return nil, false
 	}
 	return scores, true
-}
-
-// HandleDaily returns daily values between from and to (inclusive, at most
-// about six years), optionally limited to a comma-separated list of metrics.
-func (h *Handler) HandleDaily(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	from, to := q.Get("from"), q.Get("to")
-	if !validDate(from) || !validDate(to) || from > to {
-		writeJSON(w, http.StatusBadRequest, apiError{"from and to must be YYYY-MM-DD, from <= to"})
-		return
-	}
-	var metrics []string
-	if m := q.Get("metrics"); m != "" {
-		metrics = strings.Split(m, ",")
-	}
-	rows, err := h.db.GetDailyMetrics(from, to, metrics...)
-	if err != nil {
-		internalError(w, "daily metrics", err)
-		return
-	}
-	if rows == nil {
-		rows = []models.DailyMetric{}
-	}
-	writeJSON(w, http.StatusOK, rows)
 }
 
 func (h *Handler) HandleGetProfile(w http.ResponseWriter, r *http.Request) {
@@ -367,7 +326,7 @@ func (h *Handler) HandleRegenerateInsight(w http.ResponseWriter, r *http.Request
 	in, err := services.GenerateInsight(r.Context(), h.db, h.insights)
 	switch {
 	case errors.Is(err, services.ErrInsightsDisabled):
-		writeJSON(w, http.StatusServiceUnavailable, apiError{"insights are off: set CLAUDE_RUN_URL or ANTHROPIC_API_KEY on the server"})
+		writeJSON(w, http.StatusServiceUnavailable, apiError{"insights are off: set CLAUDE_RUN_URL on the server"})
 	case errors.Is(err, services.ErrProfileRequired):
 		writeJSON(w, http.StatusConflict, apiError{msgProfileRequired})
 	case err != nil:

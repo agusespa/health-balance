@@ -33,11 +33,9 @@
 
 	const status = $derived.by(() => {
 		if (noNewData(latestData)) {
-			return {
-				state: 'stale',
-				headline: latestData ? `No new data since ${shortDate(latestData)}` : 'No data yet',
-				detail: 'sync to catch up'
-			};
+			return latestData
+				? { state: 'stale', headline: `No new data since ${shortDate(latestData)}`, detail: 'sync to catch up' }
+				: { state: 'stale', headline: 'No data yet', detail: 'sync to start scoring' };
 		}
 		if (pending.length) {
 			const first = weekday(pending[0]);

@@ -1,17 +1,17 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, last, type Insight } from '#lib/api.ts';
+	import { api, type Insight } from '#lib/api.ts';
 	import TopBar from '#lib/TopBar.svelte';
 	import { shortDate } from '#lib/format.ts';
 
 	// Insights are written only when asked for: each one is a Claude run.
-	let insight = $state<Insight | null | undefined>(last.insights());
+	let insight = $state<Insight | null | undefined>(api.insights.last());
 	let error = $state('');
 	let writing = $state(false);
 
 	onMount(async () => {
 		try {
-			insight = await api.insights();
+			insight = await api.insights.get();
 		} catch (e) {
 			error = (e as Error).message;
 		}

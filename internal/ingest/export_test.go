@@ -32,8 +32,7 @@ func TestReadExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var samples []Sample
-	stats, err := ReadExport(strings.NewReader(exportSample), stockholm, func(s Sample) { samples = append(samples, s) })
+	samples, stats, err := ReadExport(strings.NewReader(exportSample), stockholm)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +68,7 @@ func TestReadExport(t *testing.T) {
 }
 
 func TestReadExportReportsBrokenXML(t *testing.T) {
-	_, err := ReadExport(strings.NewReader(`<HealthData><Record type="x"`), time.UTC, func(Sample) {})
+	_, _, err := ReadExport(strings.NewReader(`<HealthData><Record type="x"`), time.UTC)
 	if err == nil {
 		t.Error("want an error for truncated XML")
 	}
@@ -90,8 +89,8 @@ const exportZones = `<HealthData>
 </HealthData>`
 
 func TestReadExportConvertsToRecordedZone(t *testing.T) {
-	var samples []Sample
-	if _, err := ReadExport(strings.NewReader(exportZones), time.UTC, func(s Sample) { samples = append(samples, s) }); err != nil {
+	samples, _, err := ReadExport(strings.NewReader(exportZones), time.UTC)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if len(samples) != 3 {

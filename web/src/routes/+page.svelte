@@ -1,35 +1,21 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { api, last, type Dashboard } from '#lib/api.ts';
+	import { api } from '#lib/api.ts';
 	import MetricCards from '#lib/MetricCards.svelte';
 	import NutritionCard from '#lib/NutritionCard.svelte';
 	import PullToRefresh from '#lib/PullToRefresh.svelte';
 	import ScoreHeader from '#lib/ScoreHeader.svelte';
 	import ScoreMeaning from '#lib/ScoreMeaning.svelte';
-	import { noNewData, weekRange } from '#lib/format.ts';
+	import { weekRange } from '#lib/format.ts';
+	import { useResource } from '#lib/resource.svelte.ts';
 
-	let data = $state<Dashboard | null>(last.dashboard() ?? null);
-	let error = $state('');
-
-	async function load() {
-		try {
-			data = await api.dashboard();
-			error = '';
-		} catch (e) {
-			error = (e as Error).message;
-		}
-	}
-
-	onMount(load);
-
+	const dashboard = useResource(api.dashboard);
+	const data = $derived(dashboard.data);
 	const score = $derived(data?.score ?? null);
-	// The notice itself is on the profile page; here the profile icon gets a badge.
-	const stale = $derived(!!data && noNewData(data.latest_data));
 </script>
 
-<PullToRefresh onrefresh={load} />
+<PullToRefresh onrefresh={dashboard.load} />
 
-<ScoreHeader eyebrow="Last week" deltaLabel="vs prior week" title={data ? weekRange(data.week.end) : ''} {score} loading={!data} {error}>
+<ScoreHeader eyebrow="Last week" title={data ? weekRange(data.week.end) : ''} {score} loading={!data} error={dashboard.error}>
 	{#snippet actions()}
 		<a href="/insights" aria-label="AI insights" class="icon-btn">
 			<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -44,14 +30,11 @@
 				<circle cx="18.5" cy="6.5" r="1.9" fill="currentColor" />
 			</svg>
 		</a>
-		<a href="/profile" aria-label={stale ? 'Profile: no new health data' : 'Profile'} class="icon-btn badged">
+		<a href="/profile" aria-label="Profile" class="icon-btn">
 			<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
 				<circle cx="12" cy="8.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
 				<path d="M5 19.5c1.2-3.2 3.9-4.8 7-4.8s5.8 1.6 7 4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
 			</svg>
-			{#if stale}
-				<span class="badge" data-testid="stale-badge"></span>
-			{/if}
 		</a>
 	{/snippet}
 </ScoreHeader>
@@ -64,11 +47,8 @@
 	</section>
 {/if}
 
-{#if score}
-	<ScoreMeaning
-		{score}
-		sync={data ? { lastSync: data.last_sync, latestData: data.latest_data, pending: data.week.pending } : undefined}
-	/>
+{#if data && score}
+	<ScoreMeaning {score} sync={{ lastSync: data.last_sync, latestData: data.latest_data, pending: data.week.pending }} />
 {/if}
 
 {#if data?.nutrition}
@@ -78,20 +58,3 @@
 {#if score}
 	<MetricCards metrics={score.metrics} />
 {/if}
-
-<style>
-	.badged {
-		position: relative;
-	}
-	/* --warning is a light yellow on the coloured header. */
-	.badge {
-		position: absolute;
-		top: 1px;
-		right: 1px;
-		width: 10px;
-		height: 10px;
-		border-radius: 999px;
-		background: var(--warning);
-		box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.18);
-	}
-</style>

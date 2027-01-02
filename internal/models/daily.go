@@ -24,7 +24,7 @@ const (
 	IngestKindBackfill = "backfill"
 )
 
-// IngestRun records one delivery of data, for "last sync" and staleness checks.
+// IngestRun records one delivery of data, for the time of the last sync.
 type IngestRun struct {
 	Id         int64     `json:"id"`
 	ReceivedAt time.Time `json:"received_at"`

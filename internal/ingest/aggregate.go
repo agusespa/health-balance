@@ -3,6 +3,8 @@ package ingest
 import (
 	"sort"
 	"time"
+
+	"health-balance/internal/models"
 )
 
 // Daily metric names, as stored in daily_metrics.metric.
@@ -33,15 +35,6 @@ const (
 	MetricActiveEnergy    = "active_kcal"
 	MetricRestingEnergy   = "resting_kcal"
 )
-
-// DailyValue is one metric's value for one local calendar date.
-type DailyValue struct {
-	Date    string // YYYY-MM-DD in the samples' own UTC offset
-	Metric  string
-	Value   float64
-	Samples int
-	Source  string
-}
 
 // Options tunes Aggregate.
 type Options struct {
@@ -104,8 +97,6 @@ func MetricFor(key string) (string, bool) {
 	return km.metric, ok
 }
 
-type dayMetric struct{ date, metric string }
-
 type acc struct {
 	spec    metricSpec
 	last    Sample
@@ -122,8 +113,9 @@ type acc struct {
 //   - mindfulness: distinct sessions and their minutes
 //   - sleep: see aggregateSleep
 //
-// The result is sorted by date, then metric.
-func Aggregate(samples []Sample, opt Options) []DailyValue {
+// Dates are in the samples' own UTC offset. The result is sorted by date, then
+// metric.
+func Aggregate(samples []Sample, opt Options) []models.DailyMetric {
 	oldestDays := OldestDays(samples)
 	oldest := ""
 	for _, d := range oldestDays {
@@ -135,7 +127,7 @@ func Aggregate(samples []Sample, opt Options) []DailyValue {
 		return wholeDay && opt.SkipOldestDay && date == oldest
 	}
 
-	accs := map[dayMetric]*acc{}
+	accs := map[models.DayMetric]*acc{}
 	var sleep []Sample
 	mindful := map[string]map[[2]int64]Sample{}
 
@@ -156,7 +148,7 @@ func Aggregate(samples []Sample, opt Options) []DailyValue {
 		if !ok {
 			continue
 		}
-		dm := dayMetric{dayOf(s.Start), km.metric}
+		dm := models.DayMetric{Date: dayOf(s.Start), Metric: km.metric}
 		a := accs[dm]
 		if a == nil {
 			a = &acc{spec: km, sources: map[string]bool{}}
@@ -170,12 +162,12 @@ func Aggregate(samples []Sample, opt Options) []DailyValue {
 		}
 	}
 
-	var out []DailyValue
+	var out []models.DailyMetric
 	for dm, a := range accs {
-		if skip(dm.date, a.spec.wholeDay) {
+		if skip(dm.Date, a.spec.wholeDay) {
 			continue
 		}
-		dv := DailyValue{Date: dm.date, Metric: dm.metric}
+		dv := models.DailyMetric{Date: dm.Date, Metric: dm.Metric}
 		switch a.spec.reduce {
 		case reduceLast:
 			dv.Value, dv.Samples, dv.Source = a.last.Value, a.n, a.last.Source
@@ -196,8 +188,8 @@ func Aggregate(samples []Sample, opt Options) []DailyValue {
 			minutes += s.End.Sub(s.Start).Minutes()
 		}
 		out = append(out,
-			DailyValue{Date: date, Metric: MetricMindfulSessions, Value: float64(len(sessions)), Samples: len(sessions)},
-			DailyValue{Date: date, Metric: MetricMindfulMin, Value: minutes, Samples: len(sessions)},
+			models.DailyMetric{Date: date, Metric: MetricMindfulSessions, Value: float64(len(sessions)), Samples: len(sessions)},
+			models.DailyMetric{Date: date, Metric: MetricMindfulMin, Value: minutes, Samples: len(sessions)},
 		)
 	}
 

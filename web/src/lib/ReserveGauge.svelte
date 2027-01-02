@@ -2,27 +2,26 @@
 	/**
 	 * A ruler centred on the 1000 baseline. It zooms to the score's neighbourhood
 	 * (±50 at least) so week-to-week movement is visible, and marks where the
-	 * score levels off if weeks stay like this one. `compact` draws a narrower
-	 * ruler with fewer ticks and larger labels, for sitting beside the score.
+	 * score levels off if weeks stay like this one.
 	 */
-	let { score, settle, compact = false }: { score: number; settle: number; compact?: boolean } = $props();
+	let { score, settle }: { score: number; settle: number } = $props();
 
 	const BASE = 1000;
-	const W = $derived(compact ? 200 : 320);
+	const W = 200;
 	const PAD = 12;
 	const AXIS = 30;
+	const STEPS = 10;
 
 	const half = $derived(Math.max(50, Math.ceil((Math.max(Math.abs(score - BASE), Math.abs(settle - BASE)) + 10) / 25) * 25));
 	const lo = $derived(BASE - half);
 	const hi = $derived(BASE + half);
 	const x = (v: number) => PAD + ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * (W - 2 * PAD);
 
-	const steps = $derived(compact ? 10 : 20);
-	const ticks = $derived(Array.from({ length: steps + 1 }, (_, i) => lo + (i * (hi - lo)) / steps));
+	const ticks = $derived(Array.from({ length: STEPS + 1 }, (_, i) => lo + (i * (hi - lo)) / STEPS));
 	const below = $derived(score < BASE);
 </script>
 
-<svg viewBox={`0 0 ${W} 56`} class:compact role="img" aria-label={`Score ${Math.round(score)} against a baseline of ${BASE}, levelling off at ${Math.round(settle)}`}>
+<svg viewBox={`0 0 ${W} 56`} role="img" aria-label={`Score ${Math.round(score)} against a baseline of ${BASE}, levelling off at ${Math.round(settle)}`}>
 	{#each ticks as t, i (i)}
 		<line x1={x(t)} x2={x(t)} y1={AXIS - (i % 5 === 0 ? 10 : 5)} y2={AXIS} class="tick" class:major={i % 5 === 0} />
 	{/each}
@@ -95,12 +94,9 @@
 	}
 	.lbl {
 		font-family: var(--font-mono);
-		font-size: 9px;
+		font-size: 11px;
 		fill: var(--muted);
 		letter-spacing: 0.04em;
-	}
-	.compact .lbl {
-		font-size: 11px;
 	}
 	.lbl.base {
 		fill: var(--text-secondary);

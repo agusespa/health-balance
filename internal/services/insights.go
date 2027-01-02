@@ -4,14 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/anthropics/anthropic-sdk-go/v2"
-	"github.com/anthropics/anthropic-sdk-go/v2/option"
 
 	"health-balance/internal/database"
 	"health-balance/internal/ingest"
@@ -19,72 +15,18 @@ import (
 	"health-balance/internal/utils"
 )
 
-// DefaultInsightModel writes insights unless ANTHROPIC_MODEL says otherwise.
-const DefaultInsightModel = "claude-sonnet-5-5"
-
 const (
 	insightWeeks     = 12
 	insightDailyDays = 14
 	insightTimeout   = 5 * time.Minute
 )
 
-// ErrInsightsDisabled means neither CLAUDE_RUN_URL nor ANTHROPIC_API_KEY is configured.
-var ErrInsightsDisabled = errors.New("insights are disabled: set CLAUDE_RUN_URL or ANTHROPIC_API_KEY")
+// ErrInsightsDisabled means CLAUDE_RUN_URL is not configured.
+var ErrInsightsDisabled = errors.New("insights are disabled: set CLAUDE_RUN_URL")
 
-// InsightWriter turns a prompt into text. Claude implements it; tests fake it.
+// InsightWriter turns a prompt into text. ClaudeRunner implements it; tests fake it.
 type InsightWriter interface {
 	Write(ctx context.Context, system, user string) (text, model string, err error)
-}
-
-// Claude writes insights with the Messages API.
-type Claude struct {
-	client anthropic.Client
-	model  string
-}
-
-// NewClaudeFromEnv returns a Claude writer, or nil when ANTHROPIC_API_KEY is unset.
-func NewClaudeFromEnv() *Claude {
-	key := os.Getenv("ANTHROPIC_API_KEY")
-	if key == "" {
-		return nil
-	}
-	model := os.Getenv("ANTHROPIC_MODEL")
-	if model == "" {
-		model = DefaultInsightModel
-	}
-	return &Claude{client: anthropic.NewClient(option.WithAPIKey(key)), model: model}
-}
-
-func (c *Claude) Write(ctx context.Context, system, user string) (string, string, error) {
-	resp, err := c.client.Beta.Messages.New(ctx, anthropic.BetaMessageNewParams{
-		Model:     c.model,
-		MaxTokens: 16000,
-		System:    []anthropic.BetaTextBlockParam{{Text: system}},
-		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(user))},
-		OutputConfig: anthropic.BetaOutputConfigParam{
-			Effort: anthropic.BetaOutputConfigEffortMedium,
-		},
-		// If the request is declined by a safety classifier, let the API
-		// re-run it on a fallback model instead of returning nothing.
-		Betas:     []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
-		Fallbacks: anthropic.BetaFallbacksParamOfDefault(),
-	})
-	if err != nil {
-		return "", "", err
-	}
-	if resp.StopReason == anthropic.BetaStopReasonRefusal {
-		return "", "", fmt.Errorf("the model declined to write the insight")
-	}
-	var text strings.Builder
-	for _, block := range resp.Content {
-		if t, ok := block.AsAny().(anthropic.BetaTextBlock); ok {
-			text.WriteString(t.Text)
-		}
-	}
-	if strings.TrimSpace(text.String()) == "" {
-		return "", "", fmt.Errorf("empty response (stop reason %s)", resp.StopReason)
-	}
-	return text.String(), string(resp.Model), nil
 }
 
 var generateMu sync.Mutex

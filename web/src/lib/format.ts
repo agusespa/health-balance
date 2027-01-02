@@ -4,15 +4,6 @@ export function signed(n: number, digits = 1): string {
 	return n > 0 ? `+${v}` : `−${v.slice(1)}`;
 }
 
-/** "6 h ago", "3 days ago". */
-export function ago(iso: string, now = Date.now()): string {
-	const mins = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60000));
-	if (mins < 60) return `${mins} min ago`;
-	const hours = Math.round(mins / 60);
-	if (hours < 48) return `${hours} h ago`;
-	return `${Math.round(hours / 24)} days ago`;
-}
-
 /** "Nov 21" or "Nov 21, 2025" outside the current year. */
 export function shortDate(date: string): string {
 	const d = new Date(`${date}T12:00:00`);

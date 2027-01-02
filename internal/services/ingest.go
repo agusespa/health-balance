@@ -60,14 +60,12 @@ func IngestShortcutRows(db database.Querier, rows string, receivedAt time.Time) 
 		}
 	}
 
-	daily := dropEmptyDiaryDays(ingest.Aggregate(samples, ingest.Options{SkipOldestDay: true}))
-	values := make([]models.DailyMetric, len(daily))
-	for i, dv := range daily {
-		values[i] = models.DailyMetric{Date: dv.Date, Metric: dv.Metric, Value: dv.Value, Samples: dv.Samples, Source: dv.Source}
-		res.Metrics[dv.Metric]++
+	values := dropEmptyDiaryDays(ingest.Aggregate(samples, ingest.Options{SkipOldestDay: true}))
+	for _, v := range values {
+		res.Metrics[v.Metric]++
 	}
 	res.Accepted = len(values)
-	clear := staleDiaryDays(samples, daily, res.To)
+	clear := staleDiaryDays(samples, values, res.To)
 	res.Cleared = len(clear)
 
 	id, err := db.SaveIngest(models.IngestRun{
@@ -92,7 +90,7 @@ func IngestShortcutRows(db database.Querier, rows string, receivedAt time.Time) 
 // in the diary removes them from Health, and they then stop arriving, so
 // without this the old value would stay. A delivery without a key at all (a
 // sender that doesn't read it) clears nothing for that key.
-func staleDiaryDays(samples []ingest.Sample, daily []ingest.DailyValue, to string) []models.DayMetric {
+func staleDiaryDays(samples []ingest.Sample, daily []models.DailyMetric, to string) []models.DayMetric {
 	oldest := ingest.OldestDays(samples)
 	have := map[models.DayMetric]bool{}
 	for _, dv := range daily {
@@ -126,7 +124,7 @@ func staleDiaryDays(samples []ingest.Sample, daily []ingest.DailyValue, to strin
 // dropEmptyDiaryDays removes diary values of 0. A Shortcut that groups by day
 // sends a 0 total for every day with nothing logged; that is no data, so the
 // day is treated as missing (and any stored value for it is cleared).
-func dropEmptyDiaryDays(daily []ingest.DailyValue) []ingest.DailyValue {
+func dropEmptyDiaryDays(daily []models.DailyMetric) []models.DailyMetric {
 	diary := map[string]bool{}
 	for _, key := range ingest.DiaryKeys {
 		m, _ := ingest.MetricFor(key)

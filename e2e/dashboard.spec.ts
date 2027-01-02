@@ -7,7 +7,6 @@ test('shows the score with markers and behaviours', async ({ page }) => {
 	// The dashboard scores the last finished Monday–Sunday week, and says so.
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('Last week');
 	// The seed was just stored and has data up to today: all synced.
-	await expect(page.getByTestId('stale-badge')).toHaveCount(0);
 	await expect(page.getByTestId('sync')).toHaveAttribute('data-state', 'ok');
 	await expect(page.getByTestId('sync')).toContainText(/Up to date · last synced today \d\d:\d\d/);
 	await expect(page.getByRole('link', { name: 'Profile', exact: true })).toBeVisible();
@@ -94,15 +93,15 @@ test('opens score history and a week from the profile', async ({ page }) => {
 	await expect(page.getByTestId('card-behaviours')).toBeVisible();
 });
 
-test('opens AI insights on their own page and explains a missing API key', async ({ page }) => {
+test('opens AI insights on their own page and explains a missing writer', async ({ page }) => {
 	await page.goto('/');
 	await page.getByRole('link', { name: 'AI insights' }).click();
 	await expect(page).toHaveURL(/\/insights$/);
 	await expect(page.getByText('No insights yet')).toBeVisible();
 
-	// The e2e server has no ANTHROPIC_API_KEY.
+	// The e2e server has no CLAUDE_RUN_URL.
 	await page.getByRole('button', { name: 'Write insights now' }).click();
-	await expect(page.getByTestId('insight-error')).toContainText('ANTHROPIC_API_KEY');
+	await expect(page.getByTestId('insight-error')).toContainText('CLAUDE_RUN_URL');
 });
 
 test('trends shows the score and what drove it', async ({ page }) => {
@@ -174,29 +173,21 @@ test('shows nutrition for the last 7 days, unscored', async ({ page }) => {
 	expect(await y('card-nutrition')).toBeLessThan(await y('card-markers'));
 });
 
-test('stale data badges the profile icon and explains on the profile page', async ({ page }) => {
-	// The seed is fresh, so make the newest data date old.
-	await page.route('**/api/dashboard', async (route) => {
-		const res = await route.fetch();
-		await route.fulfill({ response: res, json: { ...(await res.json()), latest_data: '2024-01-05' } });
+for (const [latest, message] of [
+	['2024-01-05', 'No new data since Jan 5, 2024 · sync to catch up'],
+	['', 'No data yet · sync to start scoring']
+]) {
+	test(`says when data stopped arriving (${latest || 'never any'})`, async ({ page }) => {
+		// The seed is fresh, so make the newest data date old.
+		await page.route('**/api/dashboard', async (route) => {
+			const res = await route.fetch();
+			await route.fulfill({ response: res, json: { ...(await res.json()), latest_data: latest } });
+		});
+		await page.goto('/');
+		await expect(page.getByTestId('sync')).toHaveAttribute('data-state', 'stale');
+		await expect(page.getByTestId('sync')).toContainText(message);
 	});
-	await page.route('**/api/latest-data', (route) => route.fulfill({ json: { latest_data: '2024-01-05' } }));
-
-	await page.goto('/');
-	await expect(page.getByTestId('stale-badge')).toBeVisible();
-	await expect(page.getByTestId('sync')).toContainText('No new data since Jan 5, 2024 · sync to catch up');
-	await expect(page.getByTestId('stale-banner')).toHaveCount(0);
-
-	await page.getByRole('link', { name: 'Profile: no new health data' }).click();
-	await expect(page).toHaveURL(/\/profile$/);
-	await expect(page.getByTestId('stale-banner')).toContainText('No new health data since Jan 5, 2024');
-});
-
-test('the profile page says when no health data has arrived yet', async ({ page }) => {
-	await page.route('**/api/latest-data', (route) => route.fulfill({ json: { latest_data: '' } }));
-	await page.goto('/profile');
-	await expect(page.getByTestId('stale-banner')).toContainText('No health data has arrived yet');
-});
+}
 
 test('says which days of the scored week have not synced', async ({ page }) => {
 	await page.route('**/api/dashboard', async (route) => {

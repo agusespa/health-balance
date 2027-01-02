@@ -1,30 +1,21 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { api, last, type ScoreSummary } from '#lib/api.ts';
+	import { api } from '#lib/api.ts';
 	import { shortDate, signed } from '#lib/format.ts';
+	import { useResource } from '#lib/resource.svelte.ts';
 
-	let history = $state<ScoreSummary[] | null>(last.scores() ?? null);
-	let error = $state('');
-
-	onMount(async () => {
-		try {
-			history = await api.scores();
-		} catch (e) {
-			error = (e as Error).message;
-		}
-	});
+	const history = useResource(api.scores);
 </script>
 
 <section class="card" data-testid="score-history">
-	{#if error}
-		<p class="error">{error}</p>
-	{:else if !history}
+	{#if history.error}
+		<p class="error">{history.error}</p>
+	{:else if !history.data}
 		<p class="muted">Loading…</p>
-	{:else if history.length === 0}
+	{:else if history.data.length === 0}
 		<p class="muted">No weeks scored yet.</p>
 	{:else}
 		<ul class="week-list">
-			{#each history as h (h.week_end)}
+			{#each history.data as h (h.week_end)}
 				<li>
 					<a href={`/week/${h.week_end}`}>
 						<span>{shortDate(h.week_end)}</span>

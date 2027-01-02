@@ -24,7 +24,7 @@ func TestClaudeRunnerWrite(t *testing.T) {
 
 	t.Setenv("CLAUDE_RUN_URL", srv.URL)
 	t.Setenv("CLAUDE_RUN_MODEL", "")
-	r := NewClaudeRunnerFromEnv()
+	r := NewInsightWriterFromEnv()
 	text, model, err := r.Write(context.Background(), "sys", "usr")
 	if err != nil {
 		t.Fatal(err)
@@ -66,13 +66,8 @@ func TestClaudeRunnerErrors(t *testing.T) {
 
 func TestNewInsightWriterFromEnv(t *testing.T) {
 	t.Setenv("CLAUDE_RUN_URL", "")
-	t.Setenv("ANTHROPIC_API_KEY", "")
 	if w := NewInsightWriterFromEnv(); w != nil {
 		t.Fatalf("want nil, got %T", w)
-	}
-	t.Setenv("ANTHROPIC_API_KEY", "k")
-	if _, ok := NewInsightWriterFromEnv().(*Claude); !ok {
-		t.Fatal("want *Claude with only an API key")
 	}
 	t.Setenv("CLAUDE_RUN_URL", "http://claude:8080/run")
 	if _, ok := NewInsightWriterFromEnv().(*ClaudeRunner); !ok {

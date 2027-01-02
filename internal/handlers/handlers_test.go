@@ -102,37 +102,17 @@ func TestUnsyncedDays(t *testing.T) {
 	start, end := day("2026-12-07"), day("2026-12-13")
 	for _, tc := range []struct {
 		name string
-		rows []models.DailyMetric
+		last time.Time
 		want []string
 	}{
-		{"never synced", nil, []string{"2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"}},
-		{"synced during Sunday", []models.DailyMetric{
-			{Date: "2026-12-12", UpdatedAt: at("2026-12-13 09:00")},
-			{Date: "2026-12-13", UpdatedAt: at("2026-12-13 09:00")},
-		}, []string{"2026-12-13"}},
-		{"last synced Friday", []models.DailyMetric{
-			{Date: "2026-12-11", UpdatedAt: at("2026-12-11 20:00")},
-		}, []string{"2026-12-11", "2026-12-12", "2026-12-13"}},
-		// Sunday has no rows, but Monday's sync would have carried them.
-		{"synced Monday", []models.DailyMetric{
-			{Date: "2026-12-14", UpdatedAt: at("2026-12-14 08:00")},
-			{Date: "2026-12-12", UpdatedAt: at("2026-12-12 22:00")},
-		}, []string{}},
+		{"never synced", time.Time{}, []string{"2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"}},
+		{"synced during Sunday", at("2026-12-13 09:00"), []string{"2026-12-13"}},
+		{"last synced Friday", at("2026-12-11 20:00"), []string{"2026-12-11", "2026-12-12", "2026-12-13"}},
+		{"synced Monday", at("2026-12-14 08:00"), []string{}},
 	} {
-		if got := unsyncedDays(lastSync(tc.rows), start, end); !reflect.DeepEqual(got, tc.want) {
+		if got := unsyncedDays(tc.last, start, end); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
-	}
-}
-
-func TestLatestData(t *testing.T) {
-	h := realHandler(t, nil, []models.DailyMetric{{Date: "2024-03-01", Metric: ingest.MetricVO2Max, Value: 50}})
-	rec := serve(t, h, "GET", "/api/latest-data", "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status %d", rec.Code)
-	}
-	if got := decode[map[string]string](t, rec)["latest_data"]; got != "2024-03-01" {
-		t.Errorf("latest_data %q, want 2024-03-01", got)
 	}
 }
 
@@ -191,27 +171,6 @@ func TestDashboardScoresAndHistory(t *testing.T) {
 func TestScoresNeedProfile(t *testing.T) {
 	if rec := serve(t, realHandler(t, nil, nil), "GET", "/api/scores", ""); rec.Code != http.StatusConflict {
 		t.Errorf("status %d, want 409", rec.Code)
-	}
-}
-
-func TestDaily(t *testing.T) {
-	h := realHandler(t, nil, []models.DailyMetric{
-		{Date: "2026-11-20", Metric: "rhr", Value: 53},
-		{Date: "2026-11-20", Metric: "steps", Value: 9000},
-		{Date: "2026-11-21", Metric: "rhr", Value: 52},
-	})
-	rows := decode[[]models.DailyMetric](t, serve(t, h, "GET", "/api/daily?from=2026-11-20&to=2026-11-21&metrics=rhr", ""))
-	if len(rows) != 2 || rows[1].Value != 52 {
-		t.Errorf("rows %+v", rows)
-	}
-	empty := serve(t, h, "GET", "/api/daily?from=2020-01-01&to=2020-01-02", "")
-	if strings.TrimSpace(empty.Body.String()) != "[]" {
-		t.Errorf("empty range: %s", empty.Body)
-	}
-	for _, q := range []string{"", "?from=2026-11-21&to=2026-11-20", "?from=x&to=2026-11-20"} {
-		if rec := serve(t, h, "GET", "/api/daily"+q, ""); rec.Code != http.StatusBadRequest {
-			t.Errorf("%q: status %d", q, rec.Code)
-		}
 	}
 }
 

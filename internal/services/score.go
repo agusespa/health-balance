@@ -20,20 +20,23 @@ import (
 const ScoreStartWeek = "2024-01-07"
 
 const (
-	minDaysPerWeek    = 3 // a daily metric needs this many days to count for a week
-	behaviourWindow   = 4 // weeks averaged for behaviours
-	behaviourDrift    = 0.5
-	markerDrift       = 0.25
-	compareWeeks      = 4 // how far back a metric's points are compared
-	rhrBaselineDays   = 90
-	hrvBaselineDays   = 60
-	minBaselineDays   = 14
-	bedtimeWindow     = 14 // nights used for the usual bedtime
-	historyLookbackDy = rhrBaselineDays + bedtimeWindow + 7
+	minDaysPerWeek      = 3 // a daily metric needs this many days to count for a week
+	behaviourWindow     = 4 // weeks averaged for behaviours
+	behaviourDrift      = 0.5
+	markerDrift         = 0.25
+	compareWeeks        = 4 // how far back a metric's points are compared
+	rhrBaselineDays     = 90
+	hrvBaselineDays     = 60
+	minBaselineDays     = 14
+	bedtimeWindow       = 14 // nights used for the usual bedtime
+	historyLookbackDays = rhrBaselineDays + bedtimeWindow + 7
 	// A good night on the Apple-style 0–100 scale; most of your weeks score
 	// 80–97 on it, so this keeps the term from being maxed out every week.
 	sleepScoreReference = 85.0
 )
+
+// metricSleepScore is derived from the stored sleep metrics, for scoring only.
+const metricSleepScore = "sleep_score"
 
 // ErrProfileRequired is returned when the profile (birth date, sex, height) is missing.
 var ErrProfileRequired = errors.New("profile required for score calculation")
@@ -83,12 +86,12 @@ func ComputeWeeklyScores(db database.Querier, profile models.UserProfile, firstW
 		return nil, nil
 	}
 
-	rows, err := db.GetDailyMetrics(first.AddDate(0, 0, -historyLookbackDy).Format(time.DateOnly), lastWeek)
+	rows, err := db.GetDailyMetrics(first.AddDate(0, 0, -historyLookbackDays).Format(time.DateOnly), lastWeek)
 	if err != nil {
 		return nil, fmt.Errorf("load daily metrics: %w", err)
 	}
 	s := newSeries(rows)
-	sleepScores := s.nightlySleepScores()
+	s.addSleepScores()
 
 	tracks := newTracks()
 	var out []models.WeeklyScore
@@ -106,7 +109,7 @@ func ComputeWeeklyScores(db database.Querier, profile models.UserProfile, firstW
 			age:     age,
 			profile: profile,
 		}
-		metrics := tracks.score(w, s, sleepScores)
+		metrics := tracks.score(w, s)
 
 		target := defaultMasterScore
 		for _, m := range metrics {
@@ -243,20 +246,12 @@ func (s series) last(metric, from, to string) (float64, bool) {
 	return vals[len(vals)-1], true
 }
 
-func (s series) firstDate(metric string) string {
-	if d := s.dates[metric]; len(d) > 0 {
-		return d[0]
-	}
-	return ""
-}
-
-// nightlySleepScores scores each night against the median bedtime of the
-// previous 14 nights.
-func (s series) nightlySleepScores() series {
-	out := series{byMetric: map[string]map[string]float64{ingest.MetricSleepHours: {}}, dates: map[string][]string{}}
-	dates := s.dates[ingest.MetricSleepHours]
+// addSleepScores adds each night's sleep score as the metric sleep_score,
+// scored against the median bedtime of the previous 14 nights.
+func (s series) addSleepScores() {
+	scores := map[string]float64{}
 	var bedtimes []float64
-	for _, d := range dates {
+	for _, d := range s.dates[ingest.MetricSleepHours] {
 		n := ingest.Night{
 			Asleep:     time.Duration(s.byMetric[ingest.MetricSleepHours][d] * float64(time.Hour)),
 			BedtimeMin: s.byMetric[ingest.MetricSleepBedtime][d],
@@ -267,11 +262,11 @@ func (s series) nightlySleepScores() series {
 		if len(bedtimes) >= 3 {
 			usual = median(bedtimes[max(0, len(bedtimes)-bedtimeWindow):])
 		}
-		out.byMetric[ingest.MetricSleepHours][d] = ingest.SleepScore(n, usual)
-		out.dates[ingest.MetricSleepHours] = append(out.dates[ingest.MetricSleepHours], d)
+		scores[d] = ingest.SleepScore(n, usual)
 		bedtimes = append(bedtimes, n.BedtimeMin)
 	}
-	return out
+	s.byMetric[metricSleepScore] = scores
+	s.dates[metricSleepScore] = s.dates[ingest.MetricSleepHours]
 }
 
 func median(vals []float64) float64 {
@@ -323,7 +318,7 @@ type behaviourTrack struct {
 	neutral float64
 	history []float64
 	lastObs float64
-	missed  int
+	missed  int // weeks since the habit was last measured
 }
 
 func (t *behaviourTrack) step(obs float64, ok bool) (smoothed float64, status string) {
@@ -352,45 +347,67 @@ func (t *behaviourTrack) step(obs float64, ok bool) (smoothed float64, status st
 	return total / float64(len(recent)), status
 }
 
-// weeksOld is how many weeks ago the habit was last measured, or 0 when it
-// was measured in the latest step or never.
-func (t *behaviourTrack) weeksOld() int {
-	if len(t.history) == 0 {
-		return 0
-	}
-	return t.missed
+// behaviourSpec is how a habit is measured and scored.
+type behaviourSpec struct {
+	metric, label string
+	target        float64 // the reference, and what a long gap fades toward
+	step          float64 // how much of the habit is 1 on the curve
+	curve         curve
+	format        func(float64) string
+	unit          string
+	// observe returns the week's value, and whether there is enough data for one.
+	observe func(s series, from, to string) (float64, bool)
 }
 
-// aged sets a behaviour's WeeksOld from its track.
-func aged(m models.MetricScore, t *behaviourTrack) models.MetricScore {
-	if m.Status == models.StatusCarried || m.Status == models.StatusImputed {
-		m.WeeksOld = t.weeksOld()
+// dailyMean observes a metric's mean over the week's days.
+func dailyMean(metric string) func(series, string, string) (float64, bool) {
+	return func(s series, from, to string) (float64, bool) {
+		v, n := s.mean(metric, from, to)
+		return v, n >= minDaysPerWeek
 	}
-	return m
+}
+
+var behaviours = []behaviourSpec{
+	{metricSleepScore, "Sleep score", sleepScoreReference, 1, sleepCurve, fmt0, "", dailyMean(metricSleepScore)},
+	{"steps", "Steps", 8000, 2000, stepsCurve, thousands, "/day", dailyMean(ingest.MetricSteps)},
+	{"exercise_min", "Exercise", 150, 30, exerciseCurve, fmt0, " min/wk", func(s series, from, to string) (float64, bool) {
+		v, n := s.mean(ingest.MetricExerciseMin, from, to)
+		return v * 7, n >= minDaysPerWeek
+	}},
+	{"working_sets", "Working sets", 10, 2, setsCurve, fmt0, "/wk", func(s series, from, to string) (float64, bool) {
+		sets, days := s.sum(ingest.MetricWorkingSets, from, to)
+		return sets, days > 0
+	}},
+	{"mindfulness", "Mindfulness", 3, 1, mindfulCurve, fmt1, "/wk", func(s series, from, to string) (float64, bool) {
+		// Health only records sessions that happened, so a synced week with
+		// none counts as zero.
+		synced := max(len(s.in(ingest.MetricRHR, from, to)), len(s.in(ingest.MetricSteps, from, to)))
+		sessions, _ := s.sum(ingest.MetricMindfulSessions, from, to)
+		return sessions, synced >= minDaysPerWeek
+	}},
 }
 
 type tracks struct {
-	vo2, whtr, rhr, hrv, bp, cardio       markerTrack
-	sleep, steps, exercise, sets, mindful behaviourTrack
+	vo2, whtr, rhr, hrv, bp, cardio markerTrack
+	behaviours                      []behaviourTrack // in the order of behaviours
 }
 
 func newTracks() *tracks {
-	return &tracks{
-		vo2:      markerTrack{carryWeeks: 4},
-		whtr:     markerTrack{carryWeeks: 8},
-		rhr:      markerTrack{carryWeeks: 2},
-		hrv:      markerTrack{carryWeeks: 2},
-		bp:       markerTrack{carryWeeks: 16},
-		cardio:   markerTrack{carryWeeks: 8},
-		sleep:    behaviourTrack{neutral: sleepScoreReference},
-		steps:    behaviourTrack{neutral: 8000},
-		exercise: behaviourTrack{neutral: 150},
-		sets:     behaviourTrack{neutral: 10},
-		mindful:  behaviourTrack{neutral: 3},
+	t := &tracks{
+		vo2:    markerTrack{carryWeeks: 4},
+		whtr:   markerTrack{carryWeeks: 8},
+		rhr:    markerTrack{carryWeeks: 2},
+		hrv:    markerTrack{carryWeeks: 2},
+		bp:     markerTrack{carryWeeks: 16},
+		cardio: markerTrack{carryWeeks: 8},
 	}
+	for _, b := range behaviours {
+		t.behaviours = append(t.behaviours, behaviourTrack{neutral: b.target})
+	}
+	return t
 }
 
-func (t *tracks) score(w week, s, sleepScores series) []models.MetricScore {
+func (t *tracks) score(w week, s series) []models.MetricScore {
 	from, to := w.from(), w.to()
 	var out []models.MetricScore
 
@@ -444,47 +461,9 @@ func (t *tracks) score(w week, s, sleepScores series) []models.MetricScore {
 			fmt0(v)+" bpm", "25 bpm", cardioCurve.points((v-25)/5.0), cardioCurve.maxGain)))
 	}
 
-	// Behaviours.
-	{
-		v, n := sleepScores.mean(ingest.MetricSleepHours, from, to)
-		avg, status := t.sleep.step(v, n >= minDaysPerWeek)
-		out = append(out, aged(behaviour("sleep_score", "Sleep score", status, avg, sleepScoreReference,
-			fmt0(avg), fmt0(sleepScoreReference), sleepCurve.points(avg-sleepScoreReference), sleepCurve.maxGain), &t.sleep))
-	}
-	{
-		v, n := s.mean(ingest.MetricSteps, from, to)
-		avg, status := t.steps.step(v, n >= minDaysPerWeek)
-		out = append(out, aged(behaviour("steps", "Steps", status, avg, 8000,
-			thousands(avg)+"/day", "8,000/day", stepsCurve.points((avg-8000)/2000.0), stepsCurve.maxGain), &t.steps))
-	}
-	{
-		v, n := s.mean(ingest.MetricExerciseMin, from, to)
-		avg, status := t.exercise.step(v*7, n >= minDaysPerWeek)
-		out = append(out, aged(behaviour("exercise_min", "Exercise", status, avg, 150,
-			fmt0(avg)+" min/wk", "150 min/wk", exerciseCurve.points((avg-150)/30.0), exerciseCurve.maxGain), &t.exercise))
-	}
-	{
-		// Gym logging started with the first SETS line; before that it's unknown.
-		started := s.firstDate(ingest.MetricWorkingSets)
-		sets, days := s.sum(ingest.MetricWorkingSets, from, to)
-		avg, status := 0.0, models.StatusMissing
-		if started != "" && started <= to {
-			avg, status = t.sets.step(sets, days > 0)
-		}
-		out = append(out, aged(behaviour("working_sets", "Working sets", status, avg, 10,
-			fmt0(avg)+"/wk", "10/wk", setsCurve.points((avg-10)/2.0), setsCurve.maxGain), &t.sets))
-	}
-	{
-		// Health only records sessions that happened, so a synced week with
-		// none counts as zero.
-		_, synced := s.mean(ingest.MetricRHR, from, to)
-		if _, stepsDays := s.mean(ingest.MetricSteps, from, to); stepsDays > synced {
-			synced = stepsDays
-		}
-		sessions, _ := s.sum(ingest.MetricMindfulSessions, from, to)
-		avg, status := t.mindful.step(sessions, synced >= minDaysPerWeek)
-		out = append(out, aged(behaviour("mindfulness", "Mindfulness", status, avg, 3,
-			fmt1(avg)+"/wk", "3/wk", mindfulCurve.points(avg-3), mindfulCurve.maxGain), &t.mindful))
+	for i, b := range behaviours {
+		obs, ok := b.observe(s, from, to)
+		out = append(out, t.behaviours[i].score(b, obs, ok))
 	}
 	return out
 }
@@ -497,11 +476,15 @@ func marker(metric, label string, value, ref float64, valueText, refText string,
 	}
 }
 
-func behaviour(metric, label, status string, value, ref float64, valueText, refText string, points, maxPoints float64) models.MetricScore {
+// score adds a week's value to the habit's average and scores that.
+func (t *behaviourTrack) score(b behaviourSpec, obs float64, ok bool) models.MetricScore {
+	avg, status := t.step(obs, ok)
 	m := models.MetricScore{
-		Metric: metric, Label: label, Kind: models.KindBehaviour, Status: status,
-		Value: round(value, 2), Reference: ref,
-		ValueText: valueText, ReferenceText: refText, Points: points, MaxPoints: maxPoints,
+		Metric: b.metric, Label: b.label, Kind: models.KindBehaviour, Status: status,
+		Value: round(avg, 2), Reference: b.target,
+		ValueText: b.format(avg) + b.unit, ReferenceText: thousands(b.target) + b.unit,
+		Points: b.curve.points((avg - b.target) / b.step), MaxPoints: b.curve.maxGain,
+		WeeksOld: t.missed,
 	}
 	if status == models.StatusMissing {
 		m.Points, m.ValueText = 0, "no data"

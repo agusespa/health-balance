@@ -4,6 +4,8 @@ import (
 	"math"
 	"sort"
 	"time"
+
+	"health-balance/internal/models"
 )
 
 const (
@@ -28,8 +30,8 @@ type Night struct {
 	Segments   int
 }
 
-func (n Night) dailyValues() []DailyValue {
-	return []DailyValue{
+func (n Night) dailyValues() []models.DailyMetric {
+	return []models.DailyMetric{
 		{Date: n.Date, Metric: MetricSleepHours, Value: n.Asleep.Hours(), Samples: n.Segments, Source: n.Source},
 		{Date: n.Date, Metric: MetricSleepBedtime, Value: n.BedtimeMin, Samples: n.Segments, Source: n.Source},
 		{Date: n.Date, Metric: MetricSleepAwakeMin, Value: n.AwakeMin, Samples: n.Segments, Source: n.Source},

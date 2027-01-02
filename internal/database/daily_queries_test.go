@@ -183,3 +183,23 @@ func TestInsights(t *testing.T) {
 		t.Errorf("got %+v", in)
 	}
 }
+
+func TestGetLastSync(t *testing.T) {
+	db := openTestDB(t)
+	if last, err := db.GetLastSync(); err != nil || !last.IsZero() {
+		t.Fatalf("empty db: got %v, %v", last, err)
+	}
+	synced := time.Date(2026, 11, 24, 6, 30, 0, 0, time.UTC)
+	for _, run := range []models.IngestRun{
+		{Kind: models.IngestKindShortcut, ReceivedAt: synced.Add(-24 * time.Hour)},
+		{Kind: models.IngestKindShortcut, ReceivedAt: synced},
+		{Kind: models.IngestKindBackfill, ReceivedAt: synced.Add(time.Hour)},
+	} {
+		if _, err := db.SaveIngest(run, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if last, err := db.GetLastSync(); err != nil || !last.Equal(synced) {
+		t.Errorf("got %v, %v, want the newest Shortcut run %v", last, err, synced)
+	}
+}

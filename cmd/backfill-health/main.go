@@ -15,6 +15,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 	_ "time/tzdata" // zone names from the export, also in minimal containers
@@ -57,13 +58,7 @@ func run(exportPath, dbPath, from, to string, fallback *time.Location, dryRun bo
 	}
 	defer func() { _ = f.Close() }()
 
-	var samples []ingest.Sample
-	stats, err := ingest.ReadExport(bufio.NewReaderSize(f, 1<<20), fallback, func(s ingest.Sample) {
-		// Keep the evening before `from` so the first night is complete.
-		if d := s.Start.Format(time.DateOnly); d >= dayBefore(from) && (to == "" || d <= to) {
-			samples = append(samples, s)
-		}
-	})
+	samples, stats, err := ingest.ReadExport(bufio.NewReaderSize(f, 1<<20), fallback)
 	if err != nil {
 		return err
 	}
@@ -73,6 +68,12 @@ func run(exportPath, dbPath, from, to string, fallback *time.Location, dryRun bo
 		}
 		to = stats.ExportDate.AddDate(0, 0, -1).Format(time.DateOnly)
 	}
+	// Keep the evening before `from` so the first night is complete.
+	first := dayBefore(from)
+	samples = slices.DeleteFunc(samples, func(s ingest.Sample) bool {
+		d := s.Start.Format(time.DateOnly)
+		return d < first || d > to
+	})
 	log.Printf("Read %d records in %v; export date %s; using %d samples",
 		stats.Records, time.Since(started).Round(time.Millisecond), stats.ExportDate.Format(time.DateOnly), len(samples))
 	for reason, n := range stats.Rejected {
@@ -92,7 +93,7 @@ func run(exportPath, dbPath, from, to string, fallback *time.Location, dryRun bo
 		if dv.Date < from || dv.Date > to {
 			continue
 		}
-		values = append(values, models.DailyMetric{Date: dv.Date, Metric: dv.Metric, Value: dv.Value, Samples: dv.Samples, Source: dv.Source})
+		values = append(values, dv)
 		counts[dv.Metric]++
 		r := perMetric[dv.Metric]
 		if r[0] == "" || dv.Date < r[0] {

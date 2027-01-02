@@ -24,8 +24,9 @@ type ClaudeRunner struct {
 	client *http.Client
 }
 
-// NewClaudeRunnerFromEnv returns a runner, or nil when CLAUDE_RUN_URL is unset.
-func NewClaudeRunnerFromEnv() *ClaudeRunner {
+// NewInsightWriterFromEnv returns a runner, or nil (insights off) when
+// CLAUDE_RUN_URL is unset.
+func NewInsightWriterFromEnv() InsightWriter {
 	url := os.Getenv("CLAUDE_RUN_URL")
 	if url == "" {
 		return nil
@@ -92,17 +93,4 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
-}
-
-// NewInsightWriterFromEnv picks the insight writer: the Claude Code runner when
-// CLAUDE_RUN_URL is set, else the Messages API when ANTHROPIC_API_KEY is set,
-// else nil (insights off). It never returns a typed nil inside the interface.
-func NewInsightWriterFromEnv() InsightWriter {
-	if r := NewClaudeRunnerFromEnv(); r != nil {
-		return r
-	}
-	if c := NewClaudeFromEnv(); c != nil {
-		return c
-	}
-	return nil
 }

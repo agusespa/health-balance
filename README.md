@@ -6,7 +6,7 @@ A self-hosted web app that tracks your **Biological Reserve Score**, a weekly es
 
 - **Weekly score**: built from health markers (such as VO2 max and blood pressure) and behaviours (such as sleep and exercise). **Profile → How it works** in the app explains it.
 - **Nutrition**: energy balance, macros, fiber and water over the last 7 days.
-- **Trends**: 90-day and 2-year charts of the daily measures.
+- **Trends**: the score over time, and how many points each metric added or cost.
 - **AI insights**: a summary of the latest week, written by Claude when you ask for it.
 - **Integrations**: an HTTP endpoint for sending health data, and read-only MCP for AI assistants.
 
@@ -45,8 +45,6 @@ Health Balance has no login of its own, and that includes its API and MCP. Cloud
 | --- | --- | --- |
 | `CLAUDE_RUN_URL` | `http://claude:8080/run` in compose | Claude Code container used for AI insights. |
 | `CLAUDE_RUN_MODEL` | `sonnet` | Its model. |
-| `ANTHROPIC_API_KEY` | unset | Alternative to `CLAUDE_RUN_URL`: insights through the Claude API. |
-| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | Model used with the API key. |
 | `DB_PATH` | `/app/data/health.db` | Database file. |
 | `PORT` | `8080` | Listen port. |
 

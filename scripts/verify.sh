@@ -30,11 +30,9 @@ if [ -n "$FMT_OUT" ]; then
 fi
 
 run_check "Linter" golangci-lint run
-run_check "Tests" go test ./...
-run_check "Tests with race detection" go test -race ./...
+run_check "Tests with race detection" go test -race -coverprofile=coverage.out ./...
 
 echo ">> Checking test coverage..."
-go test -coverprofile=coverage.out ./... > /dev/null 2>&1
 if [ -f coverage.out ]; then
     coverage=$(go tool cover -func=coverage.out | grep '^total:' | awk '{print $3}' | sed 's/%//')
     
@@ -49,4 +47,5 @@ if [ -f coverage.out ]; then
     rm coverage.out
 fi
 
-run_check "Type check and build" go build -o /dev/null ./...
+run_check "Go build" go build -o /dev/null ./...
+run_check "Frontend type check" npm --prefix web run check

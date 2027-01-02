@@ -82,7 +82,8 @@ func (db *DB) SaveIngest(run models.IngestRun, values []models.DailyMetric, clea
 }
 
 // GetDailyMetrics returns values with from <= date <= to, ordered by date and
-// metric. With no metrics given it returns all of them.
+// metric, as an empty list when there are none. With no metrics given it returns
+// all of them.
 func (db *DB) GetDailyMetrics(from, to string, metrics ...string) ([]models.DailyMetric, error) {
 	query := `SELECT date, metric, value, samples, source, updated_at FROM daily_metrics WHERE date >= ? AND date <= ?`
 	args := []any{from, to}
@@ -104,7 +105,7 @@ func (db *DB) GetDailyMetrics(from, to string, metrics ...string) ([]models.Dail
 		}
 	}()
 
-	var out []models.DailyMetric
+	out := []models.DailyMetric{}
 	for rows.Next() {
 		var m models.DailyMetric
 		var updatedAt string
@@ -127,6 +128,21 @@ func (db *DB) GetLatestDataDate() (string, error) {
 		return "", err
 	}
 	return date.String, nil
+}
+
+// GetLastSync returns when the last Shortcut delivery arrived, or zero when
+// there is none.
+func (db *DB) GetLastSync() (time.Time, error) {
+	var receivedAt string
+	err := db.QueryRow(`SELECT received_at FROM ingest_runs WHERE kind = ? ORDER BY received_at DESC LIMIT 1`,
+		models.IngestKindShortcut).Scan(&receivedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Parse(timeLayout, receivedAt)
 }
 
 // SaveInsight stores (or replaces) the insight for a week.

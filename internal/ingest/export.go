@@ -38,7 +38,7 @@ var exportTypes = map[string]string{
 type ExportStats struct {
 	ExportDate time.Time
 	Records    int            // all <Record> elements
-	Used       map[string]int // samples handed to fn, per key
+	Used       map[string]int // samples returned, per key
 	Rejected   map[string]int // mapped records that failed to convert, per reason
 	Zones      map[string]int // samples per time zone they were converted to
 }
@@ -48,8 +48,8 @@ type zonePoint struct {
 	zone string
 }
 
-// ReadExport streams an Apple Health export.xml and calls fn for each record
-// of a type health-balance uses, in file order.
+// ReadExport reads an Apple Health export.xml and returns a sample for each
+// record of a type health-balance uses, in file order.
 //
 // The export writes every timestamp in one fixed offset (the exporting phone's
 // at export time), so summer times are an hour off and data recorded abroad
@@ -57,7 +57,7 @@ type zonePoint struct {
 // ReadExport builds a timeline from those and converts each sample to the zone
 // in effect when it was recorded. Samples before the first tagged record use
 // that first zone; with no tags at all, fallback is used.
-func ReadExport(r io.Reader, fallback *time.Location, fn func(Sample)) (ExportStats, error) {
+func ReadExport(r io.Reader, fallback *time.Location) ([]Sample, ExportStats, error) {
 	stats := ExportStats{Used: map[string]int{}, Rejected: map[string]int{}, Zones: map[string]int{}}
 	var samples []Sample
 	var zones []zonePoint
@@ -70,7 +70,7 @@ func ReadExport(r io.Reader, fallback *time.Location, fn func(Sample)) (ExportSt
 			break
 		}
 		if err != nil {
-			return stats, fmt.Errorf("export.xml offset %d: %w", dec.InputOffset(), err)
+			return nil, stats, fmt.Errorf("export.xml offset %d: %w", dec.InputOffset(), err)
 		}
 		el, ok := tok.(xml.StartElement)
 		if !ok {
@@ -104,14 +104,14 @@ func ReadExport(r io.Reader, fallback *time.Location, fn func(Sample)) (ExportSt
 	}
 
 	locate := zoneTimeline(zones, fallback)
-	for _, s := range samples {
+	for i := range samples {
+		s := &samples[i]
 		loc := locate(s.Start)
 		s.Start, s.End = s.Start.In(loc), s.End.In(loc)
 		stats.Used[s.Key]++
 		stats.Zones[loc.String()]++
-		fn(s)
 	}
-	return stats, nil
+	return samples, stats, nil
 }
 
 // zoneTimeline returns a lookup of the zone in effect at a time: the zone of

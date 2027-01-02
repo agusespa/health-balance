@@ -4,15 +4,17 @@ import (
 	"math"
 	"reflect"
 	"testing"
+
+	"health-balance/internal/models"
 )
 
-func values(t *testing.T, rows string, opt Options) map[string]DailyValue {
+func values(t *testing.T, rows string, opt Options) map[string]models.DailyMetric {
 	t.Helper()
 	samples, bad := Parse(rows)
 	if len(bad) != 0 {
 		t.Fatalf("bad lines: %v", bad)
 	}
-	out := map[string]DailyValue{}
+	out := map[string]models.DailyMetric{}
 	for _, dv := range Aggregate(samples, opt) {
 		out[dv.Date+" "+dv.Metric] = dv
 	}

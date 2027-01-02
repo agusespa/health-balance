@@ -50,7 +50,8 @@ type NutritionSummary struct {
 func GetNutritionSummary(db database.Querier, to time.Time) (*NutritionSummary, error) {
 	from := to.AddDate(0, 0, -(NutritionDays - 1))
 	toS := to.Format(time.DateOnly)
-	rows, err := db.GetDailyMetrics(from.AddDate(0, 0, -weightLookbackDays).Format(time.DateOnly), toS,
+	weightFrom := from.AddDate(0, 0, -weightLookbackDays).Format(time.DateOnly)
+	rows, err := db.GetDailyMetrics(weightFrom, toS,
 		ingest.MetricEnergyIn, ingest.MetricProtein, ingest.MetricCarbs, ingest.MetricFat, ingest.MetricFiber, ingest.MetricWater,
 		ingest.MetricActiveEnergy, ingest.MetricRestingEnergy, ingest.MetricWeightKg)
 	if err != nil {
@@ -102,7 +103,7 @@ func GetNutritionSummary(db database.Querier, to time.Time) (*NutritionSummary, 
 		sum.CarbsG = round(sum.CarbsG/n, 0)
 		sum.FatG = round(sum.FatG/n, 0)
 		sum.FiberG = round(sum.FiberG/n, 0)
-		if kg, ok := s.last(ingest.MetricWeightKg, from.AddDate(0, 0, -weightLookbackDays).Format(time.DateOnly), toS); ok && kg > 0 {
+		if kg, ok := s.last(ingest.MetricWeightKg, weightFrom, toS); ok && kg > 0 {
 			sum.ProteinPerKg = round(sum.ProteinG/kg, 1)
 		}
 	}

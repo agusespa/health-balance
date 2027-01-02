@@ -1,33 +1,20 @@
 package testutil
 
 import (
+	"time"
+
 	"health-balance/internal/models"
 )
 
+// MockDB is an empty database whose ingest and insight calls can be replaced.
 type MockDB struct {
-	GetUserProfileFunc    func() (*models.UserProfile, error)
-	SaveUserProfileFunc   func(profile models.UserProfile) error
-	SaveIngestFunc        func(run models.IngestRun, values []models.DailyMetric, clear []models.DayMetric) (int64, error)
-	GetDailyMetricsFunc   func(from, to string, metrics ...string) ([]models.DailyMetric, error)
-	GetLatestDataDateFunc func() (string, error)
-	SaveInsightFunc       func(in models.Insight) error
-	GetLatestInsightFunc  func() (*models.Insight, error)
-	CloseFunc             func() error
+	SaveIngestFunc       func(run models.IngestRun, values []models.DailyMetric, clear []models.DayMetric) (int64, error)
+	GetLatestInsightFunc func() (*models.Insight, error)
 }
 
-func (m *MockDB) GetUserProfile() (*models.UserProfile, error) {
-	if m.GetUserProfileFunc != nil {
-		return m.GetUserProfileFunc()
-	}
-	return nil, nil
-}
+func (m *MockDB) GetUserProfile() (*models.UserProfile, error) { return nil, nil }
 
-func (m *MockDB) SaveUserProfile(profile models.UserProfile) error {
-	if m.SaveUserProfileFunc != nil {
-		return m.SaveUserProfileFunc(profile)
-	}
-	return nil
-}
+func (m *MockDB) SaveUserProfile(models.UserProfile) error { return nil }
 
 func (m *MockDB) SaveIngest(run models.IngestRun, values []models.DailyMetric, clear []models.DayMetric) (int64, error) {
 	if m.SaveIngestFunc != nil {
@@ -36,37 +23,19 @@ func (m *MockDB) SaveIngest(run models.IngestRun, values []models.DailyMetric, c
 	return 0, nil
 }
 
-func (m *MockDB) GetDailyMetrics(from, to string, metrics ...string) ([]models.DailyMetric, error) {
-	if m.GetDailyMetricsFunc != nil {
-		return m.GetDailyMetricsFunc(from, to, metrics...)
-	}
-	return nil, nil
+func (m *MockDB) GetDailyMetrics(_, _ string, _ ...string) ([]models.DailyMetric, error) {
+	return []models.DailyMetric{}, nil
 }
 
-func (m *MockDB) GetLatestDataDate() (string, error) {
-	if m.GetLatestDataDateFunc != nil {
-		return m.GetLatestDataDateFunc()
-	}
-	return "", nil
-}
+func (m *MockDB) GetLatestDataDate() (string, error) { return "", nil }
 
-func (m *MockDB) SaveInsight(in models.Insight) error {
-	if m.SaveInsightFunc != nil {
-		return m.SaveInsightFunc(in)
-	}
-	return nil
-}
+func (m *MockDB) GetLastSync() (time.Time, error) { return time.Time{}, nil }
+
+func (m *MockDB) SaveInsight(models.Insight) error { return nil }
 
 func (m *MockDB) GetLatestInsight() (*models.Insight, error) {
 	if m.GetLatestInsightFunc != nil {
 		return m.GetLatestInsightFunc()
 	}
 	return nil, nil
-}
-
-func (m *MockDB) Close() error {
-	if m.CloseFunc != nil {
-		return m.CloseFunc()
-	}
-	return nil
 }

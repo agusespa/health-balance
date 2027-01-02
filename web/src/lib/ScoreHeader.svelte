@@ -16,7 +16,6 @@
 		score,
 		loading = false,
 		error = '',
-		deltaLabel = 'this week',
 		actions
 	}: {
 		eyebrow: string;
@@ -24,7 +23,6 @@
 		score: { score: number; change: number; settle: number } | null;
 		loading?: boolean;
 		error?: string;
-		deltaLabel?: string;
 		actions?: Snippet;
 	} = $props();
 
@@ -71,10 +69,10 @@
 			<div class="figure">
 				<p class="value" data-testid="score-value">{Math.round(score.score)}</p>
 				<span class="delta num" class:up={score.change > 0} class:down={score.change < 0}>
-					{signed(score.change)}<small>{deltaLabel}</small>
+					{signed(score.change)}<small>vs prior week</small>
 				</span>
 				<div class="gauge" aria-hidden={p > 0.5}>
-					<ReserveGauge score={score.score} settle={score.settle} compact />
+					<ReserveGauge score={score.score} settle={score.settle} />
 				</div>
 			</div>
 		{:else}
@@ -152,7 +150,7 @@
 		margin: 0;
 		font-variant-numeric: lining-nums tabular-nums;
 	}
-	/* "−1.3" over "this week"; the label folds away when collapsed. */
+	/* "−1.3" over "vs prior week"; the label folds away when collapsed. */
 	.delta {
 		display: flex;
 		flex-direction: column;
