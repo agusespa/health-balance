@@ -24,6 +24,7 @@ const (
 	behaviourWindow   = 4 // weeks averaged for behaviours
 	behaviourDrift    = 0.5
 	markerDrift       = 0.25
+	compareWeeks      = 4 // how far back a metric's points are compared
 	rhrBaselineDays   = 90
 	hrvBaselineDays   = 60
 	minBaselineDays   = 14
@@ -127,7 +128,35 @@ func ComputeWeeklyScores(db database.Querier, profile models.UserProfile, firstW
 		})
 		current = next
 	}
+	compareMetrics(out)
 	return out, nil
+}
+
+// compareMetrics sets each metric's points against the weeks before it. Every
+// week lists the same metrics in the same order.
+func compareMetrics(weeks []models.WeeklyScore) {
+	hasValue := func(m models.MetricScore) bool {
+		return m.Status == models.StatusMeasured || m.Status == models.StatusCarried
+	}
+	for i := range weeks {
+		for j := range weeks[i].Metrics {
+			m := &weeks[i].Metrics[j]
+			if i >= compareWeeks {
+				if before := weeks[i-compareWeeks].Metrics[j]; hasValue(*m) && hasValue(before) {
+					m.PointsBefore = new(before.Points)
+				}
+			}
+			if m.Status != models.StatusMeasured {
+				continue
+			}
+			m.WeeksAtPoints = 1
+			if i > 0 {
+				if prev := weeks[i-1].Metrics[j]; round(prev.Points, 1) == round(m.Points, 1) {
+					m.WeeksAtPoints += prev.WeeksAtPoints
+				}
+			}
+		}
+	}
 }
 
 type week struct {
@@ -282,6 +311,7 @@ func (t *markerTrack) step(w week, measured bool, m models.MetricScore) models.M
 		out.Status = models.StatusCarried
 	} else {
 		out.Status = models.StatusImputed
+		out.MeasuredPoints = t.last.Points
 		out.Points = t.last.Points * math.Pow(1-markerDrift, float64(since-t.carryWeeks))
 	}
 	return out

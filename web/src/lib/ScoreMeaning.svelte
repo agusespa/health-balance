@@ -1,12 +1,16 @@
 <script lang="ts">
 	import type { MetricScore, WeeklyScore } from '#lib/api.ts';
 	import InfoTip from '#lib/InfoTip.svelte';
+	import MetricIcon from '#lib/MetricIcon.svelte';
 	import SyncStatus from '#lib/SyncStatus.svelte';
+	import { signed } from '#lib/format.ts';
 
 	/**
-	 * The score in plain words: where it stands against the 1000 start, where
-	 * it's heading when that differs from today, and what costs the most points.
-	 * On the home page it ends with whether all the data behind it has synced.
+	 * Where the score stands against the 1000 start and where it's heading, then
+	 * the highlights as tiles, each led by one figure and shown only when there
+	 * is something to say.
+	 * On the home page it also says what to measure again, and ends with whether
+	 * all the data behind the score has synced.
 	 */
 	let {
 		score,
@@ -14,25 +18,85 @@
 	}: { score: WeeklyScore; sync?: { lastSync: string; latestData: string; pending: string[] } } = $props();
 
 	const START = 1000;
-	const pts = (n: number) => Math.abs(n).toFixed(1);
+	/** Smaller changes in points are noise. */
+	const NOTABLE = 1;
+	/** Weeks at the same points before it's worth saying so. */
+	const STREAK = 3;
 
 	const standing = $derived.by(() => {
 		const d = score.score - START;
-		if (d >= 40) return 'Well above your starting point. Your health is clearly outpacing aging.';
-		if (d >= 10) return "Above your starting point. You're building reserve.";
-		if (d > -10) return 'Close to your starting point. Roughly holding even with aging.';
-		if (d > -40) return "Below your starting point. You've lost some reserve.";
-		return 'Well below your starting point. Several areas are falling short.';
+		if (d >= 40) return 'Well above your starting point';
+		if (d >= 10) return 'Above your starting point';
+		if (d > -10) return 'Close to your starting point';
+		if (d > -40) return 'Below your starting point';
+		return 'Well below your starting point';
 	});
 
 	// Only worth a mention when weeks like this one would actually move it.
 	const settle = $derived(Math.round(score.settle));
-	const heading = $derived(Math.abs(settle - Math.round(score.score)) > 3 ? `Heading toward ${settle}.` : '');
+	const moving = $derived(Math.abs(settle - Math.round(score.score)) > 3);
+
+	/** The metric with the highest value of `by`, if that is at least `min`. */
+	function top(metrics: MetricScore[], by: (m: MetricScore) => number, min: number): MetricScore | undefined {
+		const best = [...metrics].sort((a, b) => by(b) - by(a))[0];
+		return best && by(best) >= min ? best : undefined;
+	}
 
 	const scored = $derived(score.metrics.filter((m) => m.status !== 'missing'));
-	const drags = $derived(scored.filter((m) => m.points < -0.05).sort((a, b) => a.points - b.points));
+	const current = $derived(scored.filter((m) => m.status !== 'imputed'));
+
+	const gain = (m: MetricScore) => m.points - (m.points_4w_ago ?? m.points);
+	const improving = $derived(
+		scored
+			.filter((m) => gain(m) >= NOTABLE)
+			.sort((a, b) => gain(b) - gain(a))
+			.slice(0, 2)
+	);
+
+	const drag = $derived(top(scored, (m) => -m.points, 0.05));
 	const room = (m: MetricScore) => m.max_points - m.points;
-	const grow = $derived(scored.filter((m) => room(m) > 0.05).sort((a, b) => room(b) - room(a))[0]);
+	const grow = $derived(drag ? undefined : top(scored, room, 0.05));
+
+	const strongest = $derived(top(current, (m) => m.points, 0.05));
+
+	// A past week can't be measured again, so only for the latest one.
+	const faded = (m: MetricScore) => Math.abs((m.measured_points ?? m.points) - m.points);
+	const remeasure = $derived(sync ? top(scored.filter((m) => m.kind === 'marker'), faded, NOTABLE) : undefined);
+
+	interface Tile {
+		key: string;
+		title: string;
+		metric: MetricScore;
+		figure: string;
+		unit: string;
+		tone: 'pos' | 'neg' | 'due' | '';
+		/** One short line each. */
+		notes: string[];
+	}
+
+	const tiles = $derived.by(() => {
+		const out: Tile[] = [];
+		const [best, next] = improving;
+		if (best) {
+			const also = next ? [`${next.label} ${signed(gain(next))} too`] : [];
+			out.push({ key: 'improving', title: 'Improving', metric: best, figure: signed(gain(best)), unit: 'pts', tone: 'pos', notes: ['over 4 weeks', ...also] });
+		}
+		if (drag) {
+			const weeks = drag.weeks_at_points ?? 0;
+			const streak = weeks >= STREAK ? [`same for ${weeks} weeks`] : [];
+			out.push({ key: 'drag', title: 'Holding you back', metric: drag, figure: signed(drag.points), unit: 'pts', tone: 'neg', notes: [`${drag.value_text} vs ${drag.reference_text}`, ...streak] });
+		} else if (grow) {
+			out.push({ key: 'grow', title: 'Room to grow', metric: grow, figure: signed(room(grow)), unit: 'pts', tone: '', notes: ['still to gain'] });
+		}
+		if (strongest) {
+			out.push({ key: 'strongest', title: 'Strongest', metric: strongest, figure: signed(strongest.points), unit: 'pts', tone: 'pos', notes: [`${strongest.value_text} vs ${strongest.reference_text}`] });
+		}
+		if (remeasure) {
+			const { weeks_old = 0, measured_points = 0, points } = remeasure;
+			out.push({ key: 'remeasure', title: 'Worth measuring', metric: remeasure, figure: `${weeks_old}`, unit: 'weeks old', tone: 'due', notes: [`${signed(measured_points)} faded to ${signed(points)}`] });
+		}
+		return out;
+	});
 </script>
 
 <section class="card meaning" data-testid="card-meaning">
@@ -45,25 +109,20 @@
 		/>
 	</p>
 	<p class="standing" data-testid="meaning-standing">
-		{standing}
-		{#if heading}<span class="heading" data-testid="meaning-heading">{heading}</span>{/if}
+		{standing}{#if moving}, heading toward {settle}{/if}.
 	</p>
-	<p class="line" data-testid="meaning-improve">
-		{#if drags.length}
-			{@const top = drags[0]}
-			Biggest drag: <strong>{top.label}</strong> ({top.value_text} vs {top.reference_text}), costing {pts(top.points)} points.
-			{#if drags.length > 1}
-				Then {drags
-					.slice(1, 3)
-					.map((m) => `${m.label} (−${pts(m.points)})`)
-					.join(' and ')}.
-			{/if}
-		{:else if grow}
-			Biggest room to grow: <strong>{grow.label}</strong>, up to {pts(room(grow))} more points.
-		{:else}
-			Every metric is at its best. Keep it up.
-		{/if}
-	</p>
+	<ul>
+		{#each tiles as t (t.key)}
+			<li data-testid={`meaning-${t.key}`}>
+				<p class="eyebrow">{t.title}</p>
+				<p class="name"><MetricIcon metric={t.metric.metric} size={20} /> {t.metric.label}</p>
+				<p class="figure num {t.tone}">{t.figure}<span class="unit">{t.unit}</span></p>
+				{#each t.notes as note (note)}
+					<p class="note">{note}</p>
+				{/each}
+			</li>
+		{/each}
+	</ul>
 	{#if sync}
 		<SyncStatus {...sync} />
 	{/if}
@@ -74,31 +133,76 @@
 	.meaning {
 		margin-bottom: 2rem;
 	}
-	.meaning p.line:last-of-type {
-		margin-bottom: 0;
-	}
 	.section-label {
 		display: flex;
 		align-items: center;
 		gap: 0.25rem;
 	}
 	p.standing {
-		margin: 0 0 0.4rem;
+		margin: 0 0 0.8rem;
 		font-size: 1.05rem;
 		line-height: 1.4;
 		color: var(--text);
 	}
-	p.line {
-		margin: 0 0 0.3rem;
-		font-size: 0.9rem;
-		line-height: 1.45;
-		color: var(--text-secondary);
+	ul {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.5rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
 	}
-	.heading {
-		color: var(--text-secondary);
+	li {
+		min-width: 0;
+		padding: 0.7rem 0.65rem;
+		border-radius: 12px;
+		background: var(--surface-muted);
 	}
-	strong {
+	/* An odd one out takes the whole row rather than leave a hole. */
+	li:last-child:nth-child(odd) {
+		grid-column: 1 / -1;
+	}
+	li p {
+		margin: 0;
+	}
+	li .eyebrow {
+		font-size: 0.62rem;
+		letter-spacing: 0.04em;
+		white-space: nowrap;
+	}
+	li .name {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		margin-top: 0.55rem;
+		font-size: 0.84rem;
+		font-weight: 500;
+		line-height: 1.2;
+	}
+	li .figure {
+		display: flex;
+		align-items: baseline;
+		gap: 0.3rem;
+		margin: 0.5rem 0 0.25rem;
+		font-size: 1.6rem;
 		font-weight: 600;
-		color: var(--text);
+		letter-spacing: -0.04em;
+		line-height: 1.1;
+		white-space: nowrap;
+	}
+	.due {
+		color: var(--warning);
+	}
+	.unit {
+		font-family: var(--font-sans);
+		font-size: 0.75rem;
+		font-weight: 500;
+		letter-spacing: 0;
+		color: var(--muted);
+	}
+	li .note {
+		font-size: 0.75rem;
+		line-height: 1.35;
+		color: var(--text-secondary);
 	}
 </style>

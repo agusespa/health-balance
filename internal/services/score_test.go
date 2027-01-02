@@ -230,3 +230,36 @@ func TestGetWeeklyScoresNeedsProfile(t *testing.T) {
 		t.Errorf("err = %v, want ErrProfileRequired", err)
 	}
 }
+
+func TestMetricsComparedWithEarlierWeeks(t *testing.T) {
+	// VO2 max measured in weeks 0 and 2, then reused for 4 weeks and fading.
+	values := daily(ingest.MetricVO2Max, sunday(0), 1, 40)
+	values = append(values, daily(ingest.MetricVO2Max, sunday(2), 1, 44)...)
+	// Few enough steps to cost the most points, with one good week.
+	values = append(values, daily(ingest.MetricSteps, sunday(3), 28, 1000)...)
+	values = append(values, daily(ingest.MetricSteps, sunday(4), 7, 40000)...)
+	out := scores(t, scoreDB(t, values), 9)
+
+	vo2 := func(i int) models.MetricScore { return metricOf(t, out[i], "vo2_max") }
+	if m := vo2(3); m.PointsBefore != nil {
+		t.Errorf("week 3 compared with %v, want nothing: history is too short", *m.PointsBefore)
+	}
+	if m := vo2(4); m.PointsBefore == nil || *m.PointsBefore != vo2(0).Points || m.Points <= *m.PointsBefore {
+		t.Errorf("week 4 %+v, want it compared with week 0's %v", m, vo2(0).Points)
+	}
+	if m := vo2(6); m.MeasuredPoints != 0 {
+		t.Errorf("carried week has measured points %v, want none", m.MeasuredPoints)
+	}
+	if m := vo2(7); m.Status != models.StatusImputed || m.PointsBefore != nil || m.MeasuredPoints != vo2(2).Points {
+		t.Errorf("faded week %+v, want measured points %v and no comparison", m, vo2(2).Points)
+	}
+	if m := metricOf(t, out[4], "hrv"); m.PointsBefore != nil || m.WeeksAtPoints != 0 {
+		t.Errorf("metric without data %+v, want no comparison", m)
+	}
+
+	for i, want := range []int{1, 2, 3, 4, 1, 0} {
+		if m := metricOf(t, out[i], "steps"); m.WeeksAtPoints != want {
+			t.Errorf("steps in week %d: %d weeks at %v points, want %d", i, m.WeeksAtPoints, m.Points, want)
+		}
+	}
+}

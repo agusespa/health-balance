@@ -19,6 +19,12 @@ export interface MetricScore {
 	max_points: number;
 	/** Weeks since the value was last measured, for a reused or fading value. */
 	weeks_old?: number;
+	/** What a fading marker earned when it was last measured. */
+	measured_points?: number;
+	/** Points 4 weeks earlier; left out unless both weeks rest on a real value. */
+	points_4w_ago?: number;
+	/** Weeks in a row, up to this one, measured at the same points. */
+	weeks_at_points?: number;
 }
 
 export interface WeeklyScore {

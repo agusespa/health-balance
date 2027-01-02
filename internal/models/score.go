@@ -30,6 +30,15 @@ type MetricScore struct {
 	// WeeksOld is how many weeks ago the value was last measured, for a
 	// carried or imputed value; 0 when measured this week or never.
 	WeeksOld int `json:"weeks_old,omitempty"`
+	// MeasuredPoints is what an imputed marker earned when it was last
+	// measured, before it started fading.
+	MeasuredPoints float64 `json:"measured_points,omitempty"`
+	// PointsBefore is the points 4 weeks earlier. It's left out unless both
+	// weeks rest on a real value, so fading never looks like a change.
+	PointsBefore *float64 `json:"points_4w_ago,omitempty"`
+	// WeeksAtPoints is how many weeks in a row, up to this one, the metric was
+	// measured and earned the same points (to one decimal).
+	WeeksAtPoints int `json:"weeks_at_points,omitempty"`
 }
 
 // WeeklyScore is the Biological Reserve Score after one Monday–Sunday week.

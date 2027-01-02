@@ -23,13 +23,61 @@ test('shows the score with markers and behaviours', async ({ page }) => {
 test('explains the score in plain words', async ({ page }) => {
 	await page.goto('/');
 	const meaning = page.getByTestId('card-meaning');
-	await expect(meaning.getByTestId('meaning-standing')).toContainText('starting point');
-	// Only shown when the score is projected to move, so check it when present.
-	const heading = meaning.getByTestId('meaning-heading');
-	if (await heading.count()) await expect(heading).toHaveText(/^Heading toward \d+\.$/);
-	await expect(meaning.getByTestId('meaning-improve')).toHaveText(/Biggest drag|Biggest room to grow|Every metric/);
+	// Where it's heading is only said when the score is projected to move.
+	await expect(meaning.getByTestId('meaning-standing')).toHaveText(/starting point(, heading toward \d+)?\.$/);
 	await meaning.getByRole('button', { name: 'How the score works' }).click();
 	await expect(page.getByRole('dialog', { name: 'How the score works' })).toContainText('started in January 2024');
+});
+
+test('highlights what changed, what costs points and what to measure again', async ({ page }) => {
+	// The seed has no fixed story, so give every metric 0 points except these.
+	const points: Record<string, object> = {
+		rhr: { points: 2.1, points_4w_ago: -3 },
+		hrv: { points: 3.2, points_4w_ago: -0.6 },
+		steps: { points: 2.3, points_4w_ago: 0.6 },
+		whtr: { points: 9, points_4w_ago: 8.6 },
+		bp: { status: 'imputed', points: 0.4, measured_points: 5.4, weeks_old: 25 },
+		sleep_score: { points: -8, value_text: '75', reference_text: '85', weeks_at_points: 5 }
+	};
+	const highlight = (score: { score: number; settle: number; metrics: { metric: string }[] }) => ({
+		...score,
+		score: 983,
+		settle: 987,
+		metrics: score.metrics.map((m) => ({
+			...m,
+			status: 'measured',
+			points: 0,
+			points_4w_ago: undefined,
+			measured_points: undefined,
+			weeks_at_points: undefined,
+			...points[m.metric]
+		}))
+	});
+	await page.route('**/api/dashboard', async (route) => {
+		const res = await route.fetch();
+		const body = await res.json();
+		await route.fulfill({ response: res, json: { ...body, score: highlight(body.score) } });
+	});
+	await page.route('**/api/weeks/*', async (route) => {
+		const res = await route.fetch();
+		await route.fulfill({ response: res, json: highlight(await res.json()) });
+	});
+
+	await page.goto('/');
+	const card = page.getByTestId('card-meaning');
+	await expect(card.getByTestId('meaning-standing')).toHaveText('Below your starting point, heading toward 987.');
+	await expect(card.getByRole('listitem')).toHaveText([
+		/Improving\s*Resting HR\s*\+5\.1\s*pts\s*over 4 weeks\s*HRV \+3\.8 too/,
+		/Holding you back\s*Sleep score\s*−8\.0\s*pts\s*75 vs 85\s*same for 5 weeks/,
+		/Strongest\s*Waist \/ height\s*\+9\.0\s*pts/,
+		/Worth measuring\s*Blood pressure\s*25\s*weeks old\s*\+5\.4 faded to \+0\.4/
+	]);
+
+	// A past week can't be measured again.
+	await page.goto('/profile');
+	await page.locator('ul a[href^="/week/"]').nth(1).click();
+	await expect(card.getByTestId('meaning-improving')).toBeVisible();
+	await expect(card.getByTestId('meaning-remeasure')).toHaveCount(0);
 });
 
 test('opens score history and a week from the profile', async ({ page }) => {
